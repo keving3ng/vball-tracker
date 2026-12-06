@@ -759,13 +759,10 @@ function FeeRow({
 	);
 }
 
-// Asks before changing the cost of a run that already has one, since that resets payments.
-function confirmCostChange(label: string, totalCost: number, splitCount: number) {
-	const perHead = (totalCost / splitCount).toFixed(2);
-	return window.confirm(
-		`${label}\n$${totalCost.toFixed(2)} ÷ ${splitCount} = $${perHead}/head\n\nThis will reset all payment statuses to unpaid (except the host and players with sufficient credit).`,
-	);
-}
+const RESET_WARNING =
+	"This will reset all payment statuses to unpaid (except the host and players with sufficient credit).";
+const perHead = (totalCost: number, splitCount: number) =>
+	`$${totalCost.toFixed(2)} ÷ ${splitCount} = $${(totalCost / splitCount).toFixed(2)}/head`;
 
 function CostSection({
 	totalCost,
@@ -794,7 +791,7 @@ function CostSection({
 		const newCost = parseFloat(cost);
 		const newSplit = parseInt(split) || 12;
 		if (totalCost != null) {
-			if (!confirmCostChange("Change run cost?", newCost, newSplit)) return;
+			if (!window.confirm(`Change run cost to ${perHead(newCost, newSplit)}?\n\n${RESET_WARNING}`)) return;
 			onUpdate(newCost, newSplit, true);
 		} else {
 			onUpdate(newCost, newSplit, false);
@@ -829,7 +826,7 @@ function CostSection({
 							const p = presets[parseInt(e.target.value)];
 							if (!p) return;
 							e.target.value = "";
-							if (confirmCostChange(`Apply preset "${p.name}"?`, p.totalCost, p.splitCount))
+							if (window.confirm(`Apply preset "${p.name}"?\n${perHead(p.totalCost, p.splitCount)}\n\n${RESET_WARNING}`))
 								onUpdate(p.totalCost, p.splitCount, true);
 						}}
 					>

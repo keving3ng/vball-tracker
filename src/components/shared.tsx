@@ -110,7 +110,7 @@ export function InlineEdit({
 	inputClassName,
 }: {
 	value: string;
-	onSave: (v: string) => void;
+	onSave: (v: string) => void | Promise<void>;
 	display: (startEditing: () => void) => React.ReactNode;
 	multiline?: boolean;
 	inputClassName?: string;
@@ -122,8 +122,8 @@ export function InlineEdit({
 			setVal(value);
 			setEditing(true);
 		});
-	const save = () => {
-		onSave(val);
+	const save = async () => {
+		await onSave(val);
 		setEditing(false);
 	};
 	return (

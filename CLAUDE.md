@@ -23,8 +23,10 @@ src/
       runs/[id]/payments/       # POST upsert payment
       players/route.ts          # GET player stats
   lib/
-    db.ts         # SQLite schema init + prepared queries
-    utils.ts      # cn() utility + ETRANSFER_EMAIL constant
+    db.ts         # SQLite schema init + prepared queries + money helpers
+    utils.ts      # cn(), fmtDate, compareStartDate, sendJson, ETRANSFER_EMAIL
+  components/
+    shared.tsx    # useCopied, PrevNextNav, PaidButton, AuditEntryRow, InlineEdit
 ```
 
 ## Environment Variables
@@ -136,4 +138,5 @@ There is no automated test suite yet; `npm run build` (type check + build) is th
 - No `"type": "module"` in package.json (better-sqlite3 requires CJS)
 - `next.config.js` uses `experimental.serverComponentsExternalPackages` for better-sqlite3 (Next.js 14 syntax)
 - Named constants: `DEFAULT_SPLIT_COUNT` exported from `db.ts` (default split = 12); `ETRANSFER_EMAIL` exported from `utils.ts`. Use these instead of hardcoding.
-- Batch balance lookup: use `queries.getPlayerBalancesExcludingRun` (all users, build a Map) inside loops — not `queries.getPlayerBalanceExcludingRun` (single user) which causes N+1.
+- Balance lookup: use `priorBalances(eventId)` from `db.ts` (one query, returns a Map) inside loops, never a per-user query (N+1).
+- Charging: reuse `chargeGoingGuests` / `autoMarkPaid` / `hasHappened` from `db.ts` instead of re-writing the owed/host/credit logic in a route.
