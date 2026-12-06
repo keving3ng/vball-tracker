@@ -25,14 +25,6 @@ module.exports = {
           DEFAULT: 'oklch(var(--muted) / <alpha-value>)',
           foreground: 'oklch(var(--muted-foreground) / <alpha-value>)',
         },
-        accent: {
-          DEFAULT: 'oklch(var(--accent) / <alpha-value>)',
-          foreground: 'oklch(var(--accent-foreground) / <alpha-value>)',
-        },
-        popover: {
-          DEFAULT: 'oklch(var(--popover) / <alpha-value>)',
-          foreground: 'oklch(var(--popover-foreground) / <alpha-value>)',
-        },
         card: {
           DEFAULT: 'oklch(var(--card) / <alpha-value>)',
           foreground: 'oklch(var(--card-foreground) / <alpha-value>)',
@@ -45,5 +37,4 @@ module.exports = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
 };

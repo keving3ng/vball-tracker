@@ -1,14 +1,21 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
-import { queries, removeSinglePlusOne } from "@/lib/db";
+import { queries, removeSinglePlusOne, chargeGoingGuests } from "@/lib/db";
+
+// After a +1 is added or removed, split the run cost across the new GOING headcount.
+function resplit(eventId: string) {
+	const { count } = queries.getGoingCount.get(eventId) as { count: number };
+	queries.updateSplitCount.run(count, eventId);
+	const run = queries.getRunBasic.get(eventId) as { totalCost: number | null } | undefined;
+	if (run?.totalCost != null && count > 0) chargeGoingGuests(eventId, run.totalCost / count);
+}
 
 export async function POST(
 	request: Request,
 	{ params }: { params: { id: string } },
 ): Promise<NextResponse> {
-	const body = (await request.json()) as { hostUserId?: string };
-	const { hostUserId } = body;
+	const { hostUserId } = (await request.json()) as { hostUserId?: string };
 	if (!hostUserId) {
 		return NextResponse.json({ error: "hostUserId required" }, { status: 400 });
 	}
@@ -25,27 +32,7 @@ export async function POST(
 		rsvpStatus: "GOING",
 		plusOneOf: hostUserId,
 	});
-
-	const goingRow = queries.getGoingCount.get(params.id) as { count: number };
-	queries.updateSplitCount.run(goingRow.count, params.id);
-
-	const run = queries.getRunBasic.get(params.id) as {
-		totalCost: number | null;
-		splitCount: number | null;
-	} | null;
-	if (run?.totalCost != null) {
-		const amount = run.totalCost / goingRow.count;
-		const going = queries.getGoingAttendance.all(params.id) as {
-			userId: string;
-		}[];
-		for (const a of going) {
-			queries.upsertPaymentOwed.run({
-				eventId: params.id,
-				userId: a.userId,
-				amount,
-			});
-		}
-	}
+	resplit(params.id);
 
 	return NextResponse.json({ plusOneUserId });
 }
@@ -54,8 +41,7 @@ export async function DELETE(
 	request: Request,
 	{ params }: { params: { id: string } },
 ): Promise<NextResponse> {
-	const body = (await request.json()) as { plusOneUserId?: string };
-	const { plusOneUserId } = body;
+	const { plusOneUserId } = (await request.json()) as { plusOneUserId?: string };
 	if (!plusOneUserId) {
 		return NextResponse.json(
 			{ error: "plusOneUserId required" },
@@ -64,27 +50,7 @@ export async function DELETE(
 	}
 
 	removeSinglePlusOne(params.id, plusOneUserId);
-
-	const goingRow = queries.getGoingCount.get(params.id) as { count: number };
-	queries.updateSplitCount.run(goingRow.count, params.id);
-
-	const run = queries.getRunBasic.get(params.id) as {
-		totalCost: number | null;
-		splitCount: number | null;
-	} | null;
-	if (run?.totalCost != null && goingRow.count > 0) {
-		const amount = run.totalCost / goingRow.count;
-		const going = queries.getGoingAttendance.all(params.id) as {
-			userId: string;
-		}[];
-		for (const a of going) {
-			queries.upsertPaymentOwed.run({
-				eventId: params.id,
-				userId: a.userId,
-				amount,
-			});
-		}
-	}
+	resplit(params.id);
 
 	return NextResponse.json({ removed: true });
 }

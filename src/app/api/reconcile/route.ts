@@ -3,74 +3,37 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { queries, upsertPaymentWithAudit } from "@/lib/db";
 
+interface UnpaidFee {
+	eventId: string;
+	title: string;
+	startDate: string;
+	amountOwed: number;
+}
+
 export async function GET() {
-	const rows = queries.getUnpaidRunsForReconcile.all() as {
+	const rows = queries.getUnpaidRunsForReconcile.all() as (UnpaidFee & {
 		userId: string;
 		name: string;
 		displayName: string | null;
-		eventId: string;
-		title: string;
-		startDate: string;
-		amountOwed: number;
-	}[];
-
-	const p1Rows = queries.getUnpaidPlusOnesForReconcile.all() as {
+	})[];
+	const p1Rows = queries.getUnpaidPlusOnesForReconcile.all() as (UnpaidFee & {
 		hostUserId: string;
 		plusOneUserId: string;
-		eventId: string;
-		title: string;
-		startDate: string;
-		amountOwed: number;
-	}[];
+	})[];
 
-	// Build player map keyed by userId
 	const playerMap = new Map<
 		string,
-		{
-			userId: string;
-			name: string;
-			displayName: string | null;
-			unpaidRuns: {
-				eventId: string;
-				title: string;
-				startDate: string;
-				amountOwed: number;
-				plusOneUserId: string | null;
-			}[];
-		}
+		{ userId: string; name: string; displayName: string | null; unpaidRuns: (UnpaidFee & { plusOneUserId: string | null })[] }
 	>();
-
-	for (const row of rows) {
-		if (!playerMap.has(row.userId)) {
-			playerMap.set(row.userId, {
-				userId: row.userId,
-				name: row.name,
-				displayName: row.displayName,
-				unpaidRuns: [],
-			});
-		}
-		playerMap.get(row.userId)!.unpaidRuns.push({
-			eventId: row.eventId,
-			title: row.title,
-			startDate: row.startDate,
-			amountOwed: row.amountOwed,
-			plusOneUserId: null,
-		});
+	for (const { userId, name, displayName, eventId, title, startDate, amountOwed } of rows) {
+		if (!playerMap.has(userId))
+			playerMap.set(userId, { userId, name, displayName, unpaidRuns: [] });
+		playerMap.get(userId)!.unpaidRuns.push({ eventId, title, startDate, amountOwed, plusOneUserId: null });
 	}
-
-	// Append +1 entries under each host
-	for (const row of p1Rows) {
-		if (!playerMap.has(row.hostUserId)) continue;
-		playerMap.get(row.hostUserId)!.unpaidRuns.push({
-			eventId: row.eventId,
-			title: row.title,
-			startDate: row.startDate,
-			amountOwed: row.amountOwed,
-			plusOneUserId: row.plusOneUserId,
-		});
+	// +1 fees are listed under their host
+	for (const { hostUserId, plusOneUserId, eventId, title, startDate, amountOwed } of p1Rows) {
+		playerMap.get(hostUserId)?.unpaidRuns.push({ eventId, title, startDate, amountOwed, plusOneUserId });
 	}
-
-	// Sort each player's runs by startDate DESC
 	for (const player of playerMap.values()) {
 		player.unpaidRuns.sort((a, b) => b.startDate.localeCompare(a.startDate));
 	}
@@ -80,11 +43,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
 	const { payments } = (await req.json()) as {
-		payments: {
-			userId: string;
-			eventId: string;
-			amountOwed: number;
-		}[];
+		payments: { userId: string; eventId: string; amountOwed: number }[];
 	};
 
 	for (const p of payments) {

@@ -132,42 +132,9 @@ for (const sql of [
 
 export const DEFAULT_SPLIT_COUNT = 12;
 
-export interface Player {
-	userId: string;
-	name: string;
-	displayName: string | null;
-	notes: string | null;
-	isAnonPlusOne: number;
-}
-export interface Run {
-	eventId: string;
-	title: string;
-	displayTitle: string | null;
-	startDate: string | null;
-	capacity: number | null;
-	totalCost: number | null;
-	splitCount: number;
-	costPerHead: number | null;
-	notes: string | null;
-	syncedAt: string | null;
-	hostUserId: string | null;
-	isHosting: number;
-}
-export interface AttendanceRow {
-	eventId: string;
-	userId: string;
-	rsvpStatus: string;
-	plusOneOf: string | null;
-}
-export interface PaymentRow {
-	eventId: string;
-	userId: string;
-	amount: number;
-	amountPaid: number | null;
-	paid: boolean;
-	method: string | null;
-	note: string | null;
-}
+export const hasHappened = (startDate: string | null | undefined) =>
+	startDate != null && startDate <= new Date().toISOString();
+
 export type PaymentAuditAction = "marked_paid" | "marked_unpaid";
 
 export interface PaymentAuditLogRow {
@@ -315,11 +282,6 @@ export const queries = {
 	deleteExpiredGmailOauthStates: db.prepare(`
     DELETE FROM gmail_oauth_states WHERE createdAt < datetime('now', '-15 minutes')
   `),
-	getGmailSenderMapping: db.prepare(`
-    SELECT m.senderName, m.userId, COALESCE(p.displayName, p.name) AS playerName
-    FROM gmail_sender_mappings m JOIN players p ON p.userId = m.userId
-    WHERE m.senderName = ?
-  `),
 	upsertGmailSenderMapping: db.prepare(`
     INSERT INTO gmail_sender_mappings (senderName, userId, updatedAt)
     VALUES (@senderName, @userId, datetime('now'))
@@ -425,11 +387,6 @@ export const queries = {
     WHERE userId=@userId
   `),
 
-	getAllPlayersBasic: db.prepare(`
-    SELECT userId, name, displayName FROM players
-    WHERE (is_anon_plus_one IS NULL OR is_anon_plus_one = 0)
-    ORDER BY COALESCE(displayName, name) COLLATE NOCASE
-  `),
 
 	getPlayerBasic: db.prepare(
 		`SELECT userId, name, displayName FROM players WHERE userId = ?`,
@@ -494,21 +451,8 @@ export const queries = {
     ON CONFLICT(eventId, userId) DO UPDATE SET rsvpStatus=excluded.rsvpStatus, plus_one_of=excluded.plus_one_of
   `),
 
-	deletePlusOneAttendance: db.prepare(`
-    DELETE FROM attendance WHERE plus_one_of = @hostUserId AND eventId = @eventId
-  `),
 
-	deletePlusOnePayments: db.prepare(`
-    DELETE FROM payments WHERE eventId = @eventId AND userId IN (
-      SELECT userId FROM attendance WHERE plus_one_of = @hostUserId AND eventId = @eventId
-    )
-  `),
 
-	deletePlusOnePlayers: db.prepare(`
-    DELETE FROM players WHERE is_anon_plus_one = 1 AND userId IN (
-      SELECT userId FROM attendance WHERE plus_one_of = @hostUserId AND eventId = @eventId
-    )
-  `),
 
 	getPlusOnesForHost: db.prepare(
 		`SELECT userId FROM attendance WHERE plus_one_of = ? AND eventId = ?`,
@@ -572,18 +516,9 @@ export const queries = {
 		`UPDATE payments SET amountPaid = NULL, paid = 0 WHERE eventId = ?`,
 	),
 
-	// Returns a player's balance across all runs except the given eventId.
-	// Used to detect credit that can auto-cover a new run.
-	// Excludes non-hosted/cancelled runs, which carry no real charges.
-	getPlayerBalanceExcludingRun: db.prepare(`
-    SELECT COALESCE(SUM(COALESCE(pay.amountPaid, 0) - COALESCE(pay.amount, 0)), 0) AS balance
-    FROM payments pay
-    JOIN runs r ON r.eventId = pay.eventId
-    WHERE pay.userId = ? AND pay.eventId != ?
-      AND (r.isHosting IS NULL OR r.isHosting = 1)
-  `),
 
-	// Batch version: all players' prior balances excluding a specific run.
+	// All players' balances across every run except the given one (excludes non-hosted runs).
+	// Used to detect credit that can auto-cover a new run.
 	getPlayerBalancesExcludingRun: db.prepare(`
     SELECT pay.userId, COALESCE(SUM(COALESCE(pay.amountPaid, 0) - COALESCE(pay.amount, 0)), 0) AS balance
     FROM payments pay
@@ -652,15 +587,6 @@ export const mergePlayerIntoTarget = db.transaction(
 	},
 );
 
-// Purges all synthetic +1 rows for a given host at a given event.
-// Run before re-inserting +1s so the count stays accurate on re-sync.
-export const purgePlusOnesForHost = db.transaction(
-	(eventId: string, hostUserId: string) => {
-		queries.deletePlusOnePayments.run({ eventId, hostUserId });
-		queries.deletePlusOneAttendance.run({ hostUserId, eventId });
-		queries.deletePlusOnePlayers.run({ eventId, hostUserId });
-	},
-);
 
 // Payment upsert + audit log in a single transaction.
 // Ensures both operations succeed or both roll back if one fails.
@@ -676,25 +602,32 @@ export interface UpsertPaymentWithAuditParams {
 }
 
 export const upsertPaymentWithAudit = db.transaction(
-	(p: UpsertPaymentWithAuditParams) => {
-		queries.upsertPayment.run({
-			eventId: p.eventId,
-			userId: p.userId,
-			amount: p.amount,
-			amountPaid: p.amountPaid,
-			paid: p.paid,
-			method: p.method,
-			note: p.note,
-		});
-		queries.insertPaymentAuditLog.run({
-			eventId: p.eventId,
-			userId: p.userId,
-			action: p.action,
-			amount: p.amount,
-			amountPaid: p.amountPaid,
-		});
+	({ action, ...payment }: UpsertPaymentWithAuditParams) => {
+		queries.upsertPayment.run(payment);
+		queries.insertPaymentAuditLog.run({ ...payment, action });
 	},
 );
+
+export function priorBalances(eventId: string): Map<string, number> {
+	const rows = queries.getPlayerBalancesExcludingRun.all(eventId) as { userId: string; balance: number }[];
+	return new Map(rows.map((b) => [b.userId, b.balance]));
+}
+
+// Marks the host, and anyone whose credit from other runs covers `amount`, as paid for this run.
+export function autoMarkPaid(eventId: string, amount: number, userIds: string[], hostUserId: string | null) {
+	const balances = priorBalances(eventId);
+	for (const userId of userIds) {
+		if (userId === hostUserId || (balances.get(userId) ?? 0) >= amount)
+			queries.markHostPaid.run({ amount, amountPaid: amount, eventId, userId });
+	}
+}
+
+// Re-charges every GOING guest an equal share of the run cost.
+export function chargeGoingGuests(eventId: string, amount: number) {
+	const going = queries.getGoingAttendance.all(eventId) as { userId: string }[];
+	for (const { userId } of going) queries.upsertPaymentOwed.run({ eventId, userId, amount });
+	return going.map((a) => a.userId);
+}
 
 export interface GmailReceiptAllocation {
 	eventId: string;

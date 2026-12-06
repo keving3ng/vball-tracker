@@ -20,23 +20,10 @@ export async function GET(
 		amountOwed: number;
 		amountPaid: number | null;
 	}[];
-	const plusOnesByRun = new Map<
-		string,
-		{
-			amountOwed: number;
-			amountPaid: number | null;
-			paid: boolean;
-			userId: string;
-		}[]
-	>();
-	for (const r of p1Rows) {
-		if (!plusOnesByRun.has(r.eventId)) plusOnesByRun.set(r.eventId, []);
-		plusOnesByRun.get(r.eventId)!.push({
-			userId: r.plusOneUserId,
-			amountOwed: r.amountOwed,
-			amountPaid: r.amountPaid,
-			paid: r.amountPaid != null,
-		});
+	const plusOnesByRun = new Map<string, { userId: string; amountOwed: number; amountPaid: number | null; paid: boolean }[]>();
+	for (const { eventId, plusOneUserId, amountOwed, amountPaid } of p1Rows) {
+		if (!plusOnesByRun.has(eventId)) plusOnesByRun.set(eventId, []);
+		plusOnesByRun.get(eventId)!.push({ userId: plusOneUserId, amountOwed, amountPaid, paid: amountPaid != null });
 	}
 
 	const runs = rows
@@ -65,19 +52,15 @@ export async function GET(
 		0,
 	);
 
-	const history = queries.getPlayerAttendanceHistory.all(params.id) as any[];
-	let currentStreak = 0;
-	for (const row of history) {
-		if (row.attended) currentStreak++;
-		else break;
-	}
+	// Streaks count consecutive hosted runs attended, most recent first.
+	const history = queries.getPlayerAttendanceHistory.all(params.id) as { attended: number }[];
+	const firstMiss = history.findIndex((row) => !row.attended);
+	const currentStreak = firstMiss === -1 ? history.length : firstMiss;
 	let bestStreak = 0;
-	let temp = 0;
+	let streak = 0;
 	for (const row of history) {
-		if (row.attended) {
-			temp++;
-			bestStreak = Math.max(bestStreak, temp);
-		} else temp = 0;
+		streak = row.attended ? streak + 1 : 0;
+		bestStreak = Math.max(bestStreak, streak);
 	}
 
 	return NextResponse.json({

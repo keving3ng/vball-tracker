@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { getEventGuests } from "@keg/partiful-api";
-import { queries, DEFAULT_SPLIT_COUNT } from "@/lib/db";
+import { queries, DEFAULT_SPLIT_COUNT, autoMarkPaid, hasHappened } from "@/lib/db";
 
 export async function POST(
 	_req: Request,
@@ -11,8 +11,7 @@ export async function POST(
 	const guests = await getEventGuests(params.id);
 
 	const run = queries.getRunBasic.get(params.id) as any;
-	const runHasHappened =
-		run?.startDate != null && run.startDate <= new Date().toISOString();
+	const runHasHappened = hasHappened(run?.startDate);
 
 	// A cancelled run (isHosting = 0) keeps its guest list and past payments,
 	// but stops generating any new charges.
@@ -46,6 +45,13 @@ export async function POST(
 			? totalCost / splitCount
 			: 0;
 
+	// Charges a GOING attendee once the run has happened; drops unpaid fees of anyone not going.
+	const charge = (userId: string, status: string) => {
+		if (runHasHappened && status === "GOING" && amountOwed > 0)
+			queries.upsertPaymentOwed.run({ eventId: params.id, userId, amount: amountOwed });
+		else if (status !== "GOING") queries.deleteUnpaidPayment.run(params.id, userId);
+	};
+
 	for (const guest of guests) {
 		queries.upsertPlayer.run({ userId: guest.userId, name: guest.name });
 		queries.upsertAttendance.run({
@@ -53,62 +59,26 @@ export async function POST(
 			userId: guest.userId,
 			rsvpStatus: guest.status,
 		});
+		charge(guest.userId, guest.status);
 
-		if (runHasHappened && guest.status === "GOING" && amountOwed > 0) {
-			queries.upsertPaymentOwed.run({
-				eventId: params.id,
-				userId: guest.userId,
-				amount: amountOwed,
-			});
-		} else if (guest.status !== "GOING") {
-			queries.deleteUnpaidPayment.run(params.id, guest.userId);
+		// +1s: keep existing ones (preserves manually added +1s) and add new ones only if
+		// Partiful's count is higher than what exists.
+		const plusOneIds = (
+			queries.getPlusOnesForHost.all(guest.userId, params.id) as { userId: string }[]
+		).map((p1) => p1.userId);
+		for (let i = plusOneIds.length; i < (guest.count ?? 1) - 1; i++) {
+			const plusOneUserId = `${guest.userId}__plus1__${params.id}__${i}`;
+			queries.upsertAnonPlusOnePlayer.run({ userId: plusOneUserId });
+			plusOneIds.push(plusOneUserId);
 		}
-
-		// Handle +1s: update existing ones (preserves manually added +1s), add new ones if Partiful count increased
-		const existingPlusOnes = queries.getPlusOnesForHost.all(
-			guest.userId,
-			params.id,
-		) as { userId: string }[];
-		const partifulPlusOneCount = (guest.count ?? 1) - 1;
-
-		// Update status/payments for all existing +1s
-		for (const p1 of existingPlusOnes) {
+		for (const userId of plusOneIds) {
 			queries.upsertAttendancePlusOne.run({
 				eventId: params.id,
-				userId: p1.userId,
+				userId,
 				rsvpStatus: guest.status,
 				plusOneOf: guest.userId,
 			});
-			if (runHasHappened && guest.status === "GOING" && amountOwed > 0) {
-				queries.upsertPaymentOwed.run({
-					eventId: params.id,
-					userId: p1.userId,
-					amount: amountOwed,
-				});
-			} else if (guest.status !== "GOING") {
-				queries.deleteUnpaidPayment.run(params.id, p1.userId);
-			}
-		}
-
-		// Add new +1s only if Partiful reports more than currently exist
-		if (partifulPlusOneCount > existingPlusOnes.length) {
-			for (let i = existingPlusOnes.length; i < partifulPlusOneCount; i++) {
-				const plusOneUserId = `${guest.userId}__plus1__${params.id}__${i}`;
-				queries.upsertAnonPlusOnePlayer.run({ userId: plusOneUserId });
-				queries.upsertAttendancePlusOne.run({
-					eventId: params.id,
-					userId: plusOneUserId,
-					rsvpStatus: guest.status,
-					plusOneOf: guest.userId,
-				});
-				if (runHasHappened && guest.status === "GOING" && amountOwed > 0) {
-					queries.upsertPaymentOwed.run({
-						eventId: params.id,
-						userId: plusOneUserId,
-						amount: amountOwed,
-					});
-				}
-			}
+			charge(userId, guest.status);
 		}
 	}
 
@@ -122,41 +92,10 @@ export async function POST(
 		}
 	}
 
-	// Mark host as paid if they are GOING this run (only once run has happened)
-	if (runHasHappened && hostUserId && amountOwed > 0) {
-		const isGoing = guests.some(
-			(g: any) => g.userId === hostUserId && g.status === "GOING",
-		);
-		if (isGoing) {
-			queries.markHostPaid.run({
-				amount: amountOwed,
-				amountPaid: amountOwed,
-				eventId: params.id,
-				userId: hostUserId,
-			});
-		}
-	}
-
+	// Mark the host (if going) and guests with enough credit as paid, once the run has happened.
 	if (runHasHappened && amountOwed > 0) {
-		const priorBalances = new Map<string, number>(
-			(
-				queries.getPlayerBalancesExcludingRun.all(params.id) as {
-					userId: string;
-					balance: number;
-				}[]
-			).map((b) => [b.userId, b.balance]),
-		);
-		for (const guest of guests) {
-			if (guest.status !== "GOING" || guest.userId === hostUserId) continue;
-			if ((priorBalances.get(guest.userId) ?? 0) >= amountOwed) {
-				queries.markHostPaid.run({
-					amount: amountOwed,
-					amountPaid: amountOwed,
-					eventId: params.id,
-					userId: guest.userId,
-				});
-			}
-		}
+		const goingIds = guests.filter((g) => g.status === "GOING").map((g) => g.userId);
+		autoMarkPaid(params.id, amountOwed, goingIds, hostUserId);
 	}
 
 	return NextResponse.json({ synced: guests.length });

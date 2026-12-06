@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
-import { queries, DEFAULT_SPLIT_COUNT } from "@/lib/db";
+import { queries, DEFAULT_SPLIT_COUNT, autoMarkPaid, hasHappened } from "@/lib/db";
 
 export async function POST(
 	req: Request,
@@ -41,23 +41,10 @@ export async function POST(
 				startDate: string | null;
 		  }
 		| undefined;
-	const runHasHappened =
-		run?.startDate != null && run.startDate <= new Date().toISOString();
-	if (runHasHappened && run?.totalCost != null) {
+	if (hasHappened(run?.startDate) && run?.totalCost != null) {
 		const amount = run.totalCost / (run.splitCount ?? DEFAULT_SPLIT_COUNT);
 		queries.upsertPaymentOwed.run({ eventId: params.id, userId, amount });
-		// Auto-apply credit if prior balance covers the cost
-		const row = queries.getPlayerBalanceExcludingRun.get(userId, params.id) as {
-			balance: number;
-		};
-		if (row.balance >= amount) {
-			queries.markHostPaid.run({
-				amount,
-				amountPaid: amount,
-				eventId: params.id,
-				userId,
-			});
-		}
+		autoMarkPaid(params.id, amount, [userId], null); // apply credit if prior balance covers it
 	}
 
 	return NextResponse.json({ ok: true, userId });

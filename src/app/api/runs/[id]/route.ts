@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
-import { queries, DEFAULT_SPLIT_COUNT } from "@/lib/db";
+import { queries, DEFAULT_SPLIT_COUNT, priorBalances, autoMarkPaid, chargeGoingGuests, hasHappened } from "@/lib/db";
 
 export async function GET(
 	_req: Request,
@@ -16,14 +16,7 @@ export async function GET(
 	const costPerHead =
 		r0.totalCost != null ? r0.totalCost / splitCount : (r0.costPerHead ?? null);
 
-	const priorBalances = new Map<string, number>(
-		(
-			queries.getPlayerBalancesExcludingRun.all(params.id) as {
-				userId: string;
-				balance: number;
-			}[]
-		).map((b) => [b.userId, b.balance]),
-	);
+	const balances = priorBalances(params.id);
 
 	const run = {
 		eventId: r0.eventId,
@@ -45,7 +38,7 @@ export async function GET(
 				name: r.displayName ?? r.name,
 				partifulName: r.name,
 				rsvpStatus: r.rsvpStatus,
-				priorBalance: priorBalances.get(r.userId) ?? 0,
+				priorBalance: balances.get(r.userId) ?? 0,
 				payment: {
 					amount: r.amount,
 					amountPaid: r.amountPaid,
@@ -83,50 +76,14 @@ export async function PATCH(
 			splitCount: newSplitCount,
 		});
 		const run = queries.getRunBasic.get(params.id) as any;
-		const runHasHappened =
-			run?.startDate != null && run.startDate <= new Date().toISOString();
-		if (runHasHappened && newTotalCost != null && newTotalCost > 0) {
+		if (hasHappened(run?.startDate) && newTotalCost != null && newTotalCost > 0) {
 			if (body.resetPayments) {
 				queries.clearAllPaymentsForRun.run(params.id);
 			}
 			const amountOwed = newTotalCost / newSplitCount;
-			const going = queries.getGoingAttendance.all(params.id) as {
-				userId: string;
-			}[];
-			for (const a of going) {
-				queries.upsertPaymentOwed.run({
-					eventId: params.id,
-					userId: a.userId,
-					amount: amountOwed,
-				});
-			}
-			if (run?.hostUserId) {
-				queries.markHostPaid.run({
-					amount: amountOwed,
-					amountPaid: amountOwed,
-					eventId: params.id,
-					userId: run.hostUserId,
-				});
-			}
-			const priorBalances = new Map<string, number>(
-				(
-					queries.getPlayerBalancesExcludingRun.all(params.id) as {
-						userId: string;
-						balance: number;
-					}[]
-				).map((b) => [b.userId, b.balance]),
-			);
-			for (const a of going) {
-				if (a.userId === run?.hostUserId) continue;
-				if ((priorBalances.get(a.userId) ?? 0) >= amountOwed) {
-					queries.markHostPaid.run({
-						amount: amountOwed,
-						amountPaid: amountOwed,
-						eventId: params.id,
-						userId: a.userId,
-					});
-				}
-			}
+			const going = chargeGoingGuests(params.id, amountOwed);
+			const host = run?.hostUserId ?? null;
+			autoMarkPaid(params.id, amountOwed, host ? [host, ...going] : going, host);
 		}
 	}
 	if ("displayTitle" in body) {
