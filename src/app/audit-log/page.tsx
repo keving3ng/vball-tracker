@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { GlobalPaymentAuditLogRow } from "@/lib/db";
+import { AuditEntryRow } from "@/components/shared";
 
 export default function AuditLogPage() {
 	const [entries, setEntries] = useState<GlobalPaymentAuditLogRow[]>([]);
@@ -20,15 +21,6 @@ export default function AuditLogPage() {
 			.finally(() => setLoading(false));
 	}, []);
 
-	const fmt = (iso: string) =>
-		new Date(iso).toLocaleString("en-CA", {
-			month: "short",
-			day: "numeric",
-			hour: "numeric",
-			minute: "2-digit",
-			timeZone: "America/Toronto",
-		});
-
 	if (loading) return <p className="text-muted-foreground">Loading...</p>;
 	if (error) return <p className="text-destructive">Error: {error}</p>;
 
@@ -40,30 +32,7 @@ export default function AuditLogPage() {
 			) : (
 				<div className="rounded-lg border overflow-hidden divide-y">
 					{entries.map((e) => (
-						<div
-							key={e.id}
-							className="px-4 py-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
-						>
-							<Link
-								href={`/players/${e.userId}`}
-								className="font-medium hover:underline"
-							>
-								{e.playerName}
-							</Link>
-							<span
-								className={
-									e.action === "marked_paid"
-										? "text-green-600 dark:text-green-400"
-										: "text-muted-foreground"
-								}
-							>
-								{e.action === "marked_paid" ? "paid" : "unpaid"}
-							</span>
-							{e.amountPaid != null && (
-								<span className="text-muted-foreground">
-									${e.amountPaid.toFixed(2)}
-								</span>
-							)}
+						<AuditEntryRow key={e.id} entry={e}>
 							<span className="text-muted-foreground">for</span>
 							<Link
 								href={`/runs/${e.eventId}`}
@@ -71,10 +40,7 @@ export default function AuditLogPage() {
 							>
 								{e.eventTitle}
 							</Link>
-							<span className="ml-auto text-xs text-muted-foreground">
-								{fmt(e.changedAt)}
-							</span>
-						</div>
+						</AuditEntryRow>
 					))}
 				</div>
 			)}

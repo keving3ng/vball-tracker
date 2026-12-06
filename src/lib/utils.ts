@@ -22,3 +22,27 @@ export function buildOwedReminder(balance: number, runLines: string[]): string {
 		"\n",
 	);
 }
+
+// Formats an ISO date in the runs' local time zone.
+export function fmtDate(iso: string, opts: Intl.DateTimeFormatOptions): string {
+	return new Date(iso).toLocaleString("en-CA", { ...opts, timeZone: "America/Toronto" });
+}
+
+// Orders by startDate (ascending, or descending with `desc`); undated items go last.
+export function compareStartDate(
+	a: { startDate: string | null },
+	b: { startDate: string | null },
+	desc = false,
+): number {
+	if (!a.startDate || !b.startDate) return Number(!a.startDate) - Number(!b.startDate);
+	const cmp = a.startDate.localeCompare(b.startDate);
+	return desc ? -cmp : cmp;
+}
+
+export function sendJson(url: string, body: unknown, method = "POST") {
+	return fetch(url, {
+		method,
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { fmtDate } from "@/lib/utils";
 
 interface CalRun {
 	id: string;
@@ -145,15 +146,11 @@ export default function CalendarPage() {
 								<p className="text-muted-foreground text-sm">No runs.</p>
 							) : (
 								monthRuns.map((run) => {
-									const runDate = new Date(run.startDate).toLocaleDateString(
-										"en-CA",
-										{
-											weekday: "short",
-											month: "short",
-											day: "numeric",
-											timeZone: "America/Toronto",
-										},
-									);
+									const runDate = fmtDate(run.startDate, {
+										weekday: "short",
+										month: "short",
+										day: "numeric",
+									});
 									return (
 										<Link
 											key={run.id}

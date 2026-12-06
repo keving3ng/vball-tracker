@@ -3,9 +3,10 @@
 import { Fragment, useEffect, useState, useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { cn, ETRANSFER_EMAIL } from "@/lib/utils";
+import { cn, ETRANSFER_EMAIL, compareStartDate, fmtDate, sendJson } from "@/lib/utils";
 import type { PaymentAuditAction } from "@/lib/db";
 import Link from "next/link";
+import { AuditEntryRow, InlineEdit, PaidButton, PrevNextNav, useCopied } from "@/components/shared";
 
 interface Payment {
 	amount: number;
@@ -75,9 +76,7 @@ export default function RunPage({ params }: { params: { id: string } }) {
 	const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
 	const [auditLogLoaded, setAuditLogLoaded] = useState(false);
 	const [auditLogOpen, setAuditLogOpen] = useState(false);
-	const [editingTitle, setEditingTitle] = useState(false);
-	const [titleVal, setTitleVal] = useState("");
-	const [reminderCopied, setReminderCopied] = useState(false);
+	const { copied, copy } = useCopied();
 	const [prevRunId, setPrevRunId] = useState<string | null>(null);
 	const [nextRunId, setNextRunId] = useState<string | null>(null);
 
@@ -98,31 +97,33 @@ export default function RunPage({ params }: { params: { id: string } }) {
 		[params.id, auditLogLoaded],
 	);
 
+	const patchRun = useCallback(
+		(body: Record<string, unknown>) => sendJson(`/api/runs/${params.id}`, body, "PATCH"),
+		[params.id],
+	);
+
+	const reload = useCallback(async () => {
+		const res = await fetch(`/api/runs/${params.id}`);
+		if (res.ok) setRun(await res.json());
+	}, [params.id]);
+
 	const sync = useCallback(async () => {
 		setSyncing(true);
 		try {
 			const runsData = await fetch("/api/runs?refresh=1").then((r) =>
-					r.json(),
-				);
+				r.json(),
+			);
 			const all = [...runsData.upcoming, ...runsData.past];
 			const event = all.find((e: any) => e.id === params.id);
 			if (event) {
-				await fetch(`/api/runs/${params.id}`, {
-					method: "PATCH",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						title: event.title,
-						startDate: event.startDate,
-					}),
-				});
+				await patchRun({ title: event.title, startDate: event.startDate });
 			}
 			await fetch(`/api/runs/${params.id}/sync`, { method: "POST" });
-			const res = await fetch(`/api/runs/${params.id}`);
-			if (res.ok) setRun(await res.json());
+			await reload();
 		} finally {
 			setSyncing(false);
 		}
-	}, [params.id]);
+	}, [params.id, patchRun, reload]);
 
 	const load = useCallback(async () => {
 		const [runRes, presetsRes, allRunsRes] = await Promise.all([
@@ -142,12 +143,7 @@ export default function RunPage({ params }: { params: { id: string } }) {
 				...upcoming,
 				...past,
 			];
-			all.sort((a, b) => {
-				if (!a.startDate && !b.startDate) return 0;
-				if (!a.startDate) return 1;
-				if (!b.startDate) return -1;
-				return a.startDate.localeCompare(b.startDate);
-			});
+			all.sort((a, b) => compareStartDate(a, b));
 			const idx = all.findIndex((r) => r.id === params.id);
 			setPrevRunId(idx > 0 ? all[idx - 1].id : null);
 			setNextRunId(idx >= 0 && idx < all.length - 1 ? all[idx + 1].id : null);
@@ -164,10 +160,10 @@ export default function RunPage({ params }: { params: { id: string } }) {
 		amountOwed: number,
 		amountPaid: number | null,
 	) => {
-		await fetch(`/api/runs/${params.id}/payments`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ userId, amount: amountOwed, amountPaid }),
+		await sendJson(`/api/runs/${params.id}/payments`, {
+			userId,
+			amount: amountOwed,
+			amountPaid,
 		});
 		setAuditLogLoaded(false);
 		if (auditLogOpen) {
@@ -200,14 +196,9 @@ export default function RunPage({ params }: { params: { id: string } }) {
 		splitCount: number,
 		resetPayments = false,
 	) => {
-		await fetch(`/api/runs/${params.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ totalCost, splitCount, resetPayments }),
-		});
+		await patchRun({ totalCost, splitCount, resetPayments });
 		if (resetPayments) {
-			const res = await fetch(`/api/runs/${params.id}`);
-			if (res.ok) setRun(await res.json());
+			await reload();
 		} else {
 			setRun((prev) =>
 				prev
@@ -223,21 +214,13 @@ export default function RunPage({ params }: { params: { id: string } }) {
 	};
 
 	const updateNotes = async (notes: string) => {
-		await fetch(`/api/runs/${params.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ notes }),
-		});
+		await patchRun({ notes });
 		setRun((prev) => (prev ? { ...prev, notes } : prev));
 	};
 
 	const updateHost = async (hostUserId: string | null) => {
 		const oldHostId = run?.hostUserId ?? null;
-		await fetch(`/api/runs/${params.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ hostUserId }),
-		});
+		await patchRun({ hostUserId });
 		setRun((prev) => {
 			if (!prev) return prev;
 			const costPerHead = prev.costPerHead ?? 0;
@@ -267,33 +250,21 @@ export default function RunPage({ params }: { params: { id: string } }) {
 	};
 
 	const updateHosting = async (isHosting: boolean) => {
-		await fetch(`/api/runs/${params.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ isHosting }),
-		});
+		await patchRun({ isHosting });
 		setRun((prev) => (prev ? { ...prev, isHosting } : prev));
 		if (!isHosting) setActiveTab("guests");
 	};
 
 	const updateDisplayTitle = async (displayTitle: string | null) => {
-		await fetch(`/api/runs/${params.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ displayTitle }),
-		});
+		await patchRun({ displayTitle });
 		setRun((prev) => (prev ? { ...prev, displayTitle } : prev));
-		setEditingTitle(false);
 	};
 
 	const copyEventReminder = async () => {
 		if (!run) return;
 		const price =
 			run.costPerHead != null ? `$${run.costPerHead.toFixed(2)}` : "the cost";
-		const msg = `Hi all, please etransfer ${ETRANSFER_EMAIL} ${price}! Thanks!`;
-		await navigator.clipboard.writeText(msg);
-		setReminderCopied(true);
-		setTimeout(() => setReminderCopied(false), 2000);
+		await copy(`Hi all, please etransfer ${ETRANSFER_EMAIL} ${price}! Thanks!`);
 	};
 
 	const savePreset = async () => {
@@ -304,32 +275,18 @@ export default function RunPage({ params }: { params: { id: string } }) {
 			...presets,
 			{ name, totalCost: run.totalCost, splitCount: run.splitCount },
 		];
-		await fetch("/api/settings", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ key: "costPresets", value: newPresets }),
-		});
+		await sendJson("/api/settings", { key: "costPresets", value: newPresets });
 		setPresets(newPresets);
 	};
 
 	const addPlusOne = async (hostUserId: string) => {
-		await fetch(`/api/runs/${params.id}/plus-one`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ hostUserId }),
-		});
-		const res = await fetch(`/api/runs/${params.id}`);
-		if (res.ok) setRun(await res.json());
+		await sendJson(`/api/runs/${params.id}/plus-one`, { hostUserId });
+		await reload();
 	};
 
 	const removePlusOne = async (plusOneUserId: string) => {
-		await fetch(`/api/runs/${params.id}/plus-one`, {
-			method: "DELETE",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ plusOneUserId }),
-		});
-		const res = await fetch(`/api/runs/${params.id}`);
-		if (res.ok) setRun(await res.json());
+		await sendJson(`/api/runs/${params.id}/plus-one`, { plusOneUserId }, "DELETE");
+		await reload();
 	};
 
 	const openAddGuest = async () => {
@@ -343,26 +300,22 @@ export default function RunPage({ params }: { params: { id: string } }) {
 	const addGuest = async (userId?: string) => {
 		const body = userId ? { userId } : { name: newGuestName.trim() };
 		if (!userId && !newGuestName.trim()) return;
-		await fetch(`/api/runs/${params.id}/guests`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(body),
-		});
+		await sendJson(`/api/runs/${params.id}/guests`, body);
 		setNewGuestName("");
 		setShowAddGuest(false);
-		const res = await fetch(`/api/runs/${params.id}`);
-		if (res.ok) setRun(await res.json());
+		await reload();
 	};
 
 	if (loading) return <p className="text-muted-foreground">Loading...</p>;
 	if (!run) return <p className="text-destructive">Run not found</p>;
 
 	const going = run.guests.filter((g) => g.rsvpStatus === "GOING");
-	const maybe = run.guests.filter((g) => g.rsvpStatus === "MAYBE");
-	const waitlist = run.guests.filter((g) => g.rsvpStatus === "WAITLIST");
-	const other = run.guests.filter(
-		(g) => !["GOING", "MAYBE", "WAITLIST"].includes(g.rsvpStatus),
-	);
+	const withStatus = (status: string) => run.guests.filter((g) => g.rsvpStatus === status);
+	const notGoing = [
+		...withStatus("MAYBE"),
+		...withStatus("WAITLIST"),
+		...run.guests.filter((g) => !["GOING", "MAYBE", "WAITLIST"].includes(g.rsvpStatus)),
+	];
 	const paid = going.filter((g) => g.payment?.amountPaid != null);
 	const costPerHead = run.costPerHead ?? 0;
 
@@ -383,80 +336,66 @@ export default function RunPage({ params }: { params: { id: string } }) {
 		}
 	}
 
+	// Going guests with each host's +1s listed right under them.
+	const goingRows = (mode: "guests" | "payments") => (
+		<div className="rounded-lg border overflow-hidden divide-y">
+			{primaryGoing.map((guest) => {
+				const plusOnes = plusOneMap.get(guest.userId) ?? [];
+				return (
+					<Fragment key={guest.userId}>
+						<FeeRow
+							mode={mode}
+							guest={guest}
+							costPerHead={costPerHead}
+							onRecord={recordPayment}
+							plusOneCount={plusOnes.length}
+							onAddPlusOne={addPlusOne}
+						/>
+						{plusOnes.map((p1) => (
+							<FeeRow
+								key={p1.userId}
+								mode={mode}
+								guest={p1}
+								costPerHead={costPerHead}
+								onRecord={recordPayment}
+								onRemovePlusOne={removePlusOne}
+							/>
+						))}
+					</Fragment>
+				);
+			})}
+		</div>
+	);
+
+	const tabClass = (tab: "guests" | "payments") =>
+		cn(
+			"px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors",
+			activeTab === tab
+				? "border-foreground text-foreground"
+				: "border-transparent text-muted-foreground hover:text-foreground",
+		);
+
 	return (
 		<div className="space-y-5">
-			{/* Prev/Next run navigation */}
-			<div className="flex items-center justify-between text-sm">
-				{prevRunId ? (
-					<Link
-						href={`/runs/${prevRunId}`}
-						className="text-muted-foreground hover:text-foreground flex items-center gap-1"
-					>
-						← Prev run
-					</Link>
-				) : (
-					<span />
-				)}
-				<Link
-					href="/"
-					className="text-xs text-muted-foreground hover:text-foreground"
-				>
-					All runs
-				</Link>
-				{nextRunId ? (
-					<Link
-						href={`/runs/${nextRunId}`}
-						className="text-muted-foreground hover:text-foreground flex items-center gap-1"
-					>
-						Next run →
-					</Link>
-				) : (
-					<span />
-				)}
-			</div>
+			<PrevNextNav kind="run" prevId={prevRunId} nextId={nextRunId} allHref="/" />
 
 			{/* Header */}
 			<div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
 				<div className="space-y-1">
-					{editingTitle ? (
-						<div className="flex items-center gap-2">
-							<input
-								value={titleVal}
-								onChange={(e) => setTitleVal(e.target.value)}
-								className="text-2xl font-bold border-b border-input bg-transparent outline-none"
-								autoFocus
-								onKeyDown={(e) => {
-									if (e.key === "Enter")
-										updateDisplayTitle(titleVal.trim() || null);
-									if (e.key === "Escape") setEditingTitle(false);
-								}}
-							/>
-							<Button
-								size="sm"
-								onClick={() => updateDisplayTitle(titleVal.trim() || null)}
+					<InlineEdit
+						value={run.displayTitle ?? ""}
+						onSave={(v) => updateDisplayTitle(v.trim() || null)}
+						inputClassName="text-2xl font-bold border-b border-input bg-transparent outline-none"
+						display={(edit) => (
+							<h1
+								className="text-2xl font-bold cursor-pointer hover:underline decoration-dotted"
+								onClick={edit}
+								title="Click to set custom display name"
 							>
-								Save
-							</Button>
-							<Button
-								size="sm"
-								variant="ghost"
-								onClick={() => setEditingTitle(false)}
-							>
-								✕
-							</Button>
-						</div>
-					) : (
-						<h1
-							className="text-2xl font-bold cursor-pointer hover:underline decoration-dotted"
-							onClick={() => {
-								setTitleVal(run.displayTitle ?? "");
-								setEditingTitle(true);
-							}}
-							title="Click to set custom display name"
-						>
-							{run.displayTitle ?? run.title}
-						</h1>
-					)}
+								{run.displayTitle ?? run.title}
+							</h1>
+						)}
+					/>
 					{run.displayTitle && (
 						<p className="text-xs text-muted-foreground">
 							Partiful: {run.title}
@@ -464,18 +403,29 @@ export default function RunPage({ params }: { params: { id: string } }) {
 					)}
 					<p className="text-muted-foreground text-sm">
 						{run.startDate
-							? new Date(run.startDate).toLocaleDateString("en-CA", {
+							? fmtDate(run.startDate, {
 									weekday: "long",
 									year: "numeric",
 									month: "long",
 									day: "numeric",
 									hour: "numeric",
 									minute: "2-digit",
-									timeZone: "America/Toronto",
 								})
 							: "Date TBD"}
 					</p>
-					<NotesField value={run.notes} onSave={updateNotes} />
+					<InlineEdit
+						multiline
+						value={run.notes ?? ""}
+						onSave={updateNotes}
+						display={(edit) => (
+							<p
+								className="text-sm text-muted-foreground cursor-pointer hover:text-foreground min-h-[1.25rem]"
+								onClick={edit}
+							>
+								{run.notes || <em>Add run notes…</em>}
+							</p>
+						)}
+					/>
 				</div>
 				<div className="flex gap-2 self-start flex-wrap justify-end">
 					<Button
@@ -492,7 +442,7 @@ export default function RunPage({ params }: { params: { id: string } }) {
 					</Button>
 					{run.isHosting && run.costPerHead != null && (
 						<Button onClick={copyEventReminder} variant="outline" size="sm">
-							{reminderCopied ? "Copied!" : "Copy reminder"}
+							{copied != null ? "Copied!" : "Copy reminder"}
 						</Button>
 					)}
 					<a
@@ -541,28 +491,13 @@ export default function RunPage({ params }: { params: { id: string } }) {
 				)}
 			</div>
 
-			{/* Custom tab nav */}
 			<div className="space-y-4">
 				<div className="flex border-b">
-					<button
-						onClick={() => setActiveTab("guests")}
-						className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-							activeTab === "guests"
-								? "border-foreground text-foreground"
-								: "border-transparent text-muted-foreground hover:text-foreground"
-						}`}
-					>
+					<button onClick={() => setActiveTab("guests")} className={tabClass("guests")}>
 						Guest List
 					</button>
 					{run.isHosting && (
-						<button
-							onClick={() => setActiveTab("payments")}
-							className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-								activeTab === "payments"
-									? "border-foreground text-foreground"
-									: "border-transparent text-muted-foreground hover:text-foreground"
-							}`}
-						>
+						<button onClick={() => setActiveTab("payments")} className={tabClass("payments")}>
 							Payments
 						</button>
 					)}
@@ -570,45 +505,18 @@ export default function RunPage({ params }: { params: { id: string } }) {
 
 				{activeTab === "guests" && (
 					<div className="space-y-3">
-						{going.length > 0 && (
-							<div className="rounded-lg border overflow-hidden divide-y">
-								{primaryGoing.map((guest) => {
-									const plusOnes = plusOneMap.get(guest.userId) ?? [];
-									return (
-										<Fragment key={guest.userId}>
-											<GuestRow
-												guest={guest}
-												costPerHead={costPerHead}
-												onRecord={recordPayment}
-												plusOneCount={plusOnes.length}
-												onAddPlusOne={addPlusOne}
-											/>
-											{plusOnes.map((p1) => (
-												<GuestRow
-													key={p1.userId}
-													guest={p1}
-													costPerHead={costPerHead}
-													onRecord={recordPayment}
-													isSubRow
-													onRemovePlusOne={removePlusOne}
-												/>
-											))}
-										</Fragment>
-									);
-								})}
-							</div>
-						)}
+						{going.length > 0 && goingRows("guests")}
 
-						{(maybe.length > 0 || waitlist.length > 0 || other.length > 0) && (
+						{notGoing.length > 0 && (
 							<div className="rounded-lg border overflow-hidden divide-y opacity-60">
-								{maybe.map((guest) => (
-									<NonGoingGuestRow key={guest.userId} guest={guest} />
-								))}
-								{waitlist.map((guest) => (
-									<NonGoingGuestRow key={guest.userId} guest={guest} />
-								))}
-								{other.map((guest) => (
-									<NonGoingGuestRow key={guest.userId} guest={guest} />
+								{notGoing.map((guest) => (
+									<div key={guest.userId} className="flex items-center px-4 py-2.5 gap-2.5 bg-background">
+										<Link href={`/players/${guest.userId}`} className="font-medium hover:underline">
+											{guest.name}
+										</Link>
+										<RsvpBadge status={guest.rsvpStatus} />
+										<ManualTag userId={guest.userId} />
+									</div>
 								))}
 							</div>
 						)}
@@ -644,52 +552,54 @@ export default function RunPage({ params }: { params: { id: string } }) {
 							presets={presets}
 							onUpdate={updateCost}
 							onSavePreset={savePreset}
-							onApplyPreset={(p) => updateCost(p.totalCost, p.splitCount, true)}
 						/>
-						<HostSection
-							hostUserId={run.hostUserId}
-							going={going.filter((g) => !g.isAnonPlusOne)}
-							onUpdate={updateHost}
-						/>
-						{going.length > 0 && (
-							<div className="rounded-lg border overflow-hidden divide-y">
-								{primaryGoing.map((guest) => {
-									const plusOnes = plusOneMap.get(guest.userId) ?? [];
-									return (
-										<Fragment key={guest.userId}>
-											<PaymentRow
-												guest={guest}
-												costPerHead={costPerHead}
-												onRecord={recordPayment}
-												plusOneCount={plusOnes.length}
-											/>
-											{plusOnes.map((p1) => (
-												<PaymentRow
-													key={p1.userId}
-													guest={p1}
-													costPerHead={costPerHead}
-													onRecord={recordPayment}
-													isSubRow
-												/>
-											))}
-										</Fragment>
-									);
-								})}
-							</div>
-						)}
+						<div className="flex items-center gap-3 flex-wrap text-sm">
+							<span className="text-muted-foreground">Host:</span>
+							<select
+								value={run.hostUserId ?? ""}
+								onChange={(e) => updateHost(e.target.value || null)}
+								className="border rounded px-2 py-0.5 text-sm"
+							>
+								<option value="">None</option>
+								{going
+									.filter((g) => !g.isAnonPlusOne)
+									.map((g) => (
+										<option key={g.userId} value={g.userId}>
+											{g.name}
+										</option>
+									))}
+							</select>
+						</div>
+						{going.length > 0 && goingRows("payments")}
 					</div>
 				)}
 			</div>
 
-			<PaymentHistorySection
-				entries={auditLog}
-				loaded={auditLogLoaded}
-				open={auditLogOpen}
-				onToggle={() => {
-					if (!auditLogOpen) loadAuditLog();
-					setAuditLogOpen((v) => !v);
-				}}
-			/>
+			<div className="border rounded-lg overflow-hidden">
+				<button
+					onClick={() => {
+						if (!auditLogOpen) loadAuditLog();
+						setAuditLogOpen((v) => !v);
+					}}
+					className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium hover:bg-muted/50 transition-colors"
+				>
+					<span>Payment history</span>
+					<span className="text-muted-foreground">{auditLogOpen ? "▲" : "▼"}</span>
+				</button>
+				{auditLogOpen && (
+					<div className="divide-y border-t">
+						{!auditLogLoaded ? (
+							<p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>
+						) : auditLog.length === 0 ? (
+							<p className="px-4 py-3 text-sm text-muted-foreground">
+								No payment history yet.
+							</p>
+						) : (
+							auditLog.map((e) => <AuditEntryRow key={e.id} entry={e} />)
+						)}
+					</div>
+				)}
+			</div>
 
 			{run.syncedAt && (
 				<p className="text-xs text-muted-foreground">
@@ -698,6 +608,11 @@ export default function RunPage({ params }: { params: { id: string } }) {
 			)}
 		</div>
 	);
+}
+
+function ManualTag({ userId }: { userId: string }) {
+	if (!userId.startsWith("manual-")) return null;
+	return <span className="text-xs text-muted-foreground bg-muted px-1 rounded">manual</span>;
 }
 
 function AddGuestForm({
@@ -711,7 +626,7 @@ function AddGuestForm({
 }: {
 	query: string;
 	onQueryChange: (v: string) => void;
-	allPlayers: { userId: string; name: string; displayName: string | null }[];
+	allPlayers: PlayerBasic[];
 	currentGuestIds: Set<string>;
 	onSelectExisting: (userId: string) => void;
 	onAddNew: () => void;
@@ -719,12 +634,12 @@ function AddGuestForm({
 }) {
 	const q = query.trim().toLowerCase();
 	const suggestions = q
-		? allPlayers.filter((p) => {
-				if (currentGuestIds.has(p.userId)) return false;
-				const display = (p.displayName ?? p.name).toLowerCase();
-				const partiful = p.name.toLowerCase();
-				return display.includes(q) || partiful.includes(q);
-			})
+		? allPlayers.filter(
+				(p) =>
+					!currentGuestIds.has(p.userId) &&
+					((p.displayName ?? p.name).toLowerCase().includes(q) ||
+						p.name.toLowerCase().includes(q)),
+			)
 		: [];
 
 	return (
@@ -770,194 +685,85 @@ function AddGuestForm({
 	);
 }
 
-function GuestRow({
+// A going guest's row. Guest-list mode shows +1 controls; payments mode shows the fee and credit.
+function FeeRow({
+	mode,
 	guest,
 	costPerHead,
 	onRecord,
 	plusOneCount = 0,
-	isSubRow = false,
 	onAddPlusOne,
 	onRemovePlusOne,
 }: {
+	mode: "guests" | "payments";
 	guest: Guest;
 	costPerHead: number;
-	onRecord: (
-		userId: string,
-		amountOwed: number,
-		amountPaid: number | null,
-	) => void;
+	onRecord: (userId: string, amountOwed: number, amountPaid: number | null) => void;
 	plusOneCount?: number;
-	isSubRow?: boolean;
 	onAddPlusOne?: (hostUserId: string) => void;
 	onRemovePlusOne?: (plusOneUserId: string) => void;
 }) {
 	const amountOwed = guest.payment?.amount ?? costPerHead;
 	const isPaid = guest.payment?.amountPaid != null;
-	return (
-		<div
-			className={cn(
-				"flex items-center px-4 py-2.5 gap-3 bg-background",
-				isSubRow && "pl-10",
-			)}
-		>
-			<Button
-				variant={isPaid ? "default" : "outline"}
-				size="sm"
-				onClick={() =>
-					onRecord(guest.userId, amountOwed, isPaid ? null : amountOwed)
-				}
-			>
-				{isPaid ? "✓ Paid" : "Mark Paid"}
-			</Button>
-			<div className="flex items-center gap-2.5">
-				<Link
-					href={`/players/${guest.userId}`}
-					className="font-medium hover:underline"
-					onClick={(e) => e.stopPropagation()}
-				>
-					{guest.name}
-				</Link>
-				{plusOneCount > 0 && (
-					<span className="text-xs text-muted-foreground">
-						(+{plusOneCount})
-					</span>
-				)}
-				{guest.userId.startsWith("manual-") && (
-					<span className="text-xs text-muted-foreground bg-muted px-1 rounded">
-						manual
-					</span>
-				)}
-			</div>
-			<div className="ml-auto">
-				{isSubRow && onRemovePlusOne && (
-					<button
-						onClick={() => onRemovePlusOne(guest.userId)}
-						className="text-xs text-muted-foreground hover:text-destructive transition-colors px-1"
-						title="Remove this +1"
-					>
-						×
-					</button>
-				)}
-				{!isSubRow && onAddPlusOne && (
-					<button
-						onClick={() => onAddPlusOne(guest.userId)}
-						className="text-xs text-muted-foreground hover:text-foreground transition-colors px-1"
-						title="Add +1"
-					>
-						+1
-					</button>
-				)}
-			</div>
-		</div>
-	);
-}
-
-function NonGoingGuestRow({ guest }: { guest: Guest }) {
-	return (
-		<div className="flex items-center px-4 py-2.5 gap-2.5 bg-background">
-			<Link
-				href={`/players/${guest.userId}`}
-				className="font-medium hover:underline"
-			>
-				{guest.name}
-			</Link>
-			<RsvpBadge status={guest.rsvpStatus} />
-			{guest.userId.startsWith("manual-") && (
-				<span className="text-xs text-muted-foreground bg-muted px-1 rounded">
-					manual
-				</span>
-			)}
-		</div>
-	);
-}
-
-function HostSection({
-	hostUserId,
-	going,
-	onUpdate,
-}: {
-	hostUserId: string | null;
-	going: Guest[];
-	onUpdate: (hostUserId: string | null) => void;
-}) {
-	return (
-		<div className="flex items-center gap-3 flex-wrap text-sm">
-			<span className="text-muted-foreground">Host:</span>
-			<select
-				value={hostUserId ?? ""}
-				onChange={(e) => onUpdate(e.target.value || null)}
-				className="border rounded px-2 py-0.5 text-sm"
-			>
-				<option value="">None</option>
-				{going.map((g) => (
-					<option key={g.userId} value={g.userId}>
-						{g.name}
-					</option>
-				))}
-			</select>
-		</div>
-	);
-}
-
-function PaymentRow({
-	guest,
-	costPerHead,
-	onRecord,
-	plusOneCount = 0,
-	isSubRow = false,
-}: {
-	guest: Guest;
-	costPerHead: number;
-	onRecord: (
-		userId: string,
-		amountOwed: number,
-		amountPaid: number | null,
-	) => void;
-	plusOneCount?: number;
-	isSubRow?: boolean;
-}) {
-	const amountOwed = guest.payment?.amount ?? costPerHead;
-	const isPaid = guest.payment?.amountPaid != null;
 	const credit = guest.priorBalance ?? 0;
-
 	return (
 		<div
 			className={cn(
 				"flex items-center px-4 py-2.5 gap-3 bg-background",
-				isSubRow && "pl-10",
+				onRemovePlusOne && "pl-10",
 			)}
 		>
-			<Button
-				variant={isPaid ? "default" : "outline"}
-				size="sm"
-				onClick={() =>
-					onRecord(guest.userId, amountOwed, isPaid ? null : amountOwed)
-				}
-			>
-				{isPaid ? "✓ Paid" : "Mark Paid"}
-			</Button>
+			<PaidButton
+				paid={isPaid}
+				onToggle={() => onRecord(guest.userId, amountOwed, isPaid ? null : amountOwed)}
+			/>
 			<div className="flex items-center gap-3">
-				<Link
-					href={`/players/${guest.userId}`}
-					className="font-medium hover:underline"
-				>
+				<Link href={`/players/${guest.userId}`} className="font-medium hover:underline">
 					{guest.name}
 				</Link>
 				{plusOneCount > 0 && (
-					<span className="text-xs text-muted-foreground">
-						(+{plusOneCount})
-					</span>
+					<span className="text-xs text-muted-foreground">(+{plusOneCount})</span>
 				)}
-				<span className="text-sm text-muted-foreground">
-					${amountOwed.toFixed(2)}
-				</span>
-				{credit > 0 && (
+				{mode === "guests" && <ManualTag userId={guest.userId} />}
+				{mode === "payments" && (
+					<span className="text-sm text-muted-foreground">${amountOwed.toFixed(2)}</span>
+				)}
+				{mode === "payments" && credit > 0 && (
 					<span className="text-xs text-green-600 dark:text-green-400">
 						credit ${credit.toFixed(2)}
 					</span>
 				)}
 			</div>
+			{mode === "guests" && (
+				<div className="ml-auto">
+					{onRemovePlusOne ? (
+						<button
+							onClick={() => onRemovePlusOne(guest.userId)}
+							className="text-xs text-muted-foreground hover:text-destructive transition-colors px-1"
+							title="Remove this +1"
+						>
+							×
+						</button>
+					) : (
+						<button
+							onClick={() => onAddPlusOne?.(guest.userId)}
+							className="text-xs text-muted-foreground hover:text-foreground transition-colors px-1"
+							title="Add +1"
+						>
+							+1
+						</button>
+					)}
+				</div>
+			)}
 		</div>
+	);
+}
+
+// Asks before changing the cost of a run that already has one, since that resets payments.
+function confirmCostChange(label: string, totalCost: number, splitCount: number) {
+	const perHead = (totalCost / splitCount).toFixed(2);
+	return window.confirm(
+		`${label}\n$${totalCost.toFixed(2)} ÷ ${splitCount} = $${perHead}/head\n\nThis will reset all payment statuses to unpaid (except the host and players with sufficient credit).`,
 	);
 }
 
@@ -967,14 +773,12 @@ function CostSection({
 	presets,
 	onUpdate,
 	onSavePreset,
-	onApplyPreset,
 }: {
 	totalCost: number | null;
 	splitCount: number;
 	presets: Preset[];
 	onUpdate: (t: number, s: number, resetPayments?: boolean) => void;
 	onSavePreset: () => void;
-	onApplyPreset: (p: Preset) => void;
 }) {
 	const [editing, setEditing] = useState(false);
 	const [cost, setCost] = useState(String(totalCost ?? ""));
@@ -990,16 +794,16 @@ function CostSection({
 		const newCost = parseFloat(cost);
 		const newSplit = parseInt(split) || 12;
 		if (totalCost != null) {
-			const newPerHead = (newCost / newSplit).toFixed(2);
-			const confirmed = window.confirm(
-				`Change run cost to $${newCost.toFixed(2)} ÷ ${newSplit} = $${newPerHead}/head?\n\nThis will reset all payment statuses to unpaid (except the host and players with sufficient credit).`,
-			);
-			if (!confirmed) return;
+			if (!confirmCostChange("Change run cost?", newCost, newSplit)) return;
 			onUpdate(newCost, newSplit, true);
 		} else {
 			onUpdate(newCost, newSplit, false);
 		}
 		setEditing(false);
+	};
+	const onKeyDown = (e: React.KeyboardEvent) => {
+		if (e.key === "Enter") handleSave();
+		if (e.key === "Escape") setEditing(false);
 	};
 
 	if (!editing)
@@ -1025,11 +829,8 @@ function CostSection({
 							const p = presets[parseInt(e.target.value)];
 							if (!p) return;
 							e.target.value = "";
-							const perHead = (p.totalCost / p.splitCount).toFixed(2);
-							const confirmed = window.confirm(
-								`Apply preset "${p.name}"?\n$${p.totalCost.toFixed(2)} ÷ ${p.splitCount} = $${perHead}/head\n\nThis will reset all payment statuses to unpaid (except the host and players with sufficient credit).`,
-							);
-							if (confirmed) onApplyPreset(p);
+							if (confirmCostChange(`Apply preset "${p.name}"?`, p.totalCost, p.splitCount))
+								onUpdate(p.totalCost, p.splitCount, true);
 						}}
 					>
 						<option value="">Apply preset…</option>
@@ -1061,10 +862,7 @@ function CostSection({
 				className="w-20 border rounded px-2 py-0.5"
 				placeholder="120"
 				autoFocus
-				onKeyDown={(e) => {
-					if (e.key === "Enter") handleSave();
-					if (e.key === "Escape") setEditing(false);
-				}}
+				onKeyDown={onKeyDown}
 			/>
 			<span className="text-muted-foreground">÷</span>
 			<input
@@ -1072,10 +870,7 @@ function CostSection({
 				value={split}
 				onChange={(e) => setSplit(e.target.value)}
 				className="w-16 border rounded px-2 py-0.5"
-				onKeyDown={(e) => {
-					if (e.key === "Enter") handleSave();
-					if (e.key === "Escape") setEditing(false);
-				}}
+				onKeyDown={onKeyDown}
 			/>
 			<Button size="sm" onClick={handleSave}>
 				Save
@@ -1087,125 +882,6 @@ function CostSection({
 				Split count is set to the number of guests going and is updated on every
 				sync.
 			</p>
-		</div>
-	);
-}
-
-function NotesField({
-	value,
-	onSave,
-}: {
-	value: string | null;
-	onSave: (v: string) => void;
-}) {
-	const [editing, setEditing] = useState(false);
-	const [val, setVal] = useState(value ?? "");
-	if (!editing)
-		return (
-			<p
-				className="text-sm text-muted-foreground cursor-pointer hover:text-foreground min-h-[1.25rem]"
-				onClick={() => setEditing(true)}
-			>
-				{value || <em>Add run notes…</em>}
-			</p>
-		);
-	return (
-		<div className="flex flex-col gap-2">
-			<textarea
-				value={val}
-				onChange={(e) => setVal(e.target.value)}
-				className="w-full border rounded px-2 py-1 text-sm min-h-[60px]"
-				autoFocus
-			/>
-			<div className="flex gap-2">
-				<Button
-					size="sm"
-					onClick={() => {
-						onSave(val);
-						setEditing(false);
-					}}
-				>
-					Save
-				</Button>
-				<Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-					Cancel
-				</Button>
-			</div>
-		</div>
-	);
-}
-
-function PaymentHistorySection({
-	entries,
-	loaded,
-	open,
-	onToggle,
-}: {
-	entries: AuditLogEntry[];
-	loaded: boolean;
-	open: boolean;
-	onToggle: () => void;
-}) {
-	const fmt = (iso: string) =>
-		new Date(iso).toLocaleString("en-CA", {
-			month: "short",
-			day: "numeric",
-			hour: "numeric",
-			minute: "2-digit",
-			timeZone: "America/Toronto",
-		});
-
-	return (
-		<div className="border rounded-lg overflow-hidden">
-			<button
-				onClick={onToggle}
-				className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium hover:bg-muted/50 transition-colors"
-			>
-				<span>Payment history</span>
-				<span className="text-muted-foreground">{open ? "▲" : "▼"}</span>
-			</button>
-			{open && (
-				<div className="divide-y border-t">
-					{!loaded ? (
-						<p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>
-					) : entries.length === 0 ? (
-						<p className="px-4 py-3 text-sm text-muted-foreground">
-							No payment history yet.
-						</p>
-					) : (
-						entries.map((e) => (
-							<div
-								key={e.id}
-								className="px-4 py-2.5 flex items-baseline gap-3 text-sm"
-							>
-								<Link
-									href={`/players/${e.userId}`}
-									className="font-medium hover:underline"
-								>
-									{e.playerName}
-								</Link>
-								<span
-									className={
-										e.action === "marked_paid"
-											? "text-green-600 dark:text-green-400"
-											: "text-muted-foreground"
-									}
-								>
-									{e.action === "marked_paid" ? "paid" : "unpaid"}
-								</span>
-								{e.amountPaid != null && (
-									<span className="text-muted-foreground">
-										${e.amountPaid.toFixed(2)}
-									</span>
-								)}
-								<span className="ml-auto text-xs text-muted-foreground">
-									{fmt(e.changedAt)}
-								</span>
-							</div>
-						))
-					)}
-				</div>
-			)}
 		</div>
 	);
 }

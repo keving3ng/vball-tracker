@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { compareStartDate, fmtDate, sendJson } from "@/lib/utils";
 
 interface PartifulEvent {
 	id: string;
@@ -95,13 +96,9 @@ export default function Dashboard() {
 		if (!newTitle.trim()) return;
 		setCreating(true);
 		try {
-			const res = await fetch("/api/runs", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					title: newTitle.trim(),
-					startDate: newDate || null,
-				}),
+			const res = await sendJson("/api/runs", {
+				title: newTitle.trim(),
+				startDate: newDate || null,
 			});
 			if (!res.ok) throw new Error("Failed to create run");
 			const run = (await res.json()) as PartifulEvent;
@@ -130,27 +127,19 @@ export default function Dashboard() {
 		past.filter((e) => !e.isHosting).length;
 
 	// Sort upcoming ASC (nearest first for display; last item = most future for "new run" nav)
-	const sortedUpcoming = [...hostedUpcoming].sort((a, b) => {
-		if (!a.startDate && !b.startDate) return 0;
-		if (!a.startDate) return 1;
-		if (!b.startDate) return -1;
-		return a.startDate.localeCompare(b.startDate);
-	});
+	const sortedUpcoming = [...hostedUpcoming].sort((a, b) => compareStartDate(a, b));
 	const nextRun = sortedUpcoming[0] ?? null;
 	const otherUpcoming = sortedUpcoming.slice(1);
 
 	// Sort past DESC (most recent first)
-	const sortedPast = [...hostedPast].sort((a, b) => {
-		if (!a.startDate && !b.startDate) return 0;
-		if (!a.startDate) return 1;
-		if (!b.startDate) return -1;
-		return b.startDate.localeCompare(a.startDate);
-	});
+	const sortedPast = [...hostedPast].sort((a, b) => compareStartDate(a, b, true));
 	const visiblePast = sortedPast.slice(0, pastPagesShown * PAST_PAGE_SIZE);
 
 	// "Latest run" for the New Run button: most future upcoming, or most recent past
 	const mostFutureUpcoming = sortedUpcoming[sortedUpcoming.length - 1] ?? null;
 	const latestRun = mostFutureUpcoming ?? sortedPast[0] ?? null;
+
+	const syncProps = { onSync: handleSync, syncingId: syncing };
 
 	return (
 		<div className="space-y-8">
@@ -289,23 +278,14 @@ export default function Dashboard() {
 
 				{nextRun && (
 					<div className="mb-3">
-						<PrimaryUpcomingCard
-							event={nextRun}
-							onSync={handleSync}
-							syncing={syncing === nextRun.id}
-						/>
+						<PrimaryUpcomingCard event={nextRun} {...syncProps} />
 					</div>
 				)}
 
 				{otherUpcoming.length > 0 && (
 					<div className="space-y-1.5">
 						{otherUpcoming.map((event) => (
-							<CompactUpcomingTile
-								key={event.id}
-								event={event}
-								onSync={handleSync}
-								syncing={syncing === event.id}
-							/>
+							<RunTile key={event.id} event={event} compact {...syncProps} />
 						))}
 					</div>
 				)}
@@ -319,12 +299,7 @@ export default function Dashboard() {
 				)}
 				<div className="space-y-1.5">
 					{visiblePast.map((event) => (
-						<PastRunTile
-							key={event.id}
-							event={event}
-							onSync={handleSync}
-							syncing={syncing === event.id}
-						/>
+						<RunTile key={event.id} event={event} {...syncProps} />
 					))}
 				</div>
 				{sortedPast.length > visiblePast.length && (
@@ -342,34 +317,51 @@ export default function Dashboard() {
 	);
 }
 
-function PrimaryUpcomingCard({
-	event,
-	onSync,
-	syncing,
-}: {
-	event: PartifulEvent;
+interface SyncProps {
 	onSync: (eventId: string) => void;
-	syncing: boolean;
-}) {
+	syncingId: string | null;
+}
+
+// A sync link inside a run's link card; it must not trigger the card's navigation.
+function SyncButton({
+	eventId,
+	onSync,
+	syncingId,
+	label = "Sync",
+	className = "",
+}: SyncProps & { eventId: string; label?: string; className?: string }) {
+	return (
+		<button
+			onClick={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				onSync(eventId);
+			}}
+			disabled={syncingId === eventId}
+			className={`text-xs text-muted-foreground hover:text-foreground disabled:opacity-50 transition-colors ${className}`}
+		>
+			{syncingId === eventId ? "Syncing…" : label}
+		</button>
+	);
+}
+
+const shortDate = (event: PartifulEvent) =>
+	event.startDate
+		? fmtDate(event.startDate, { weekday: "short", month: "short", day: "numeric" })
+		: "TBD";
+
+function PrimaryUpcomingCard({ event, ...syncProps }: SyncProps & { event: PartifulEvent }) {
 	const date = event.startDate
-		? new Date(event.startDate).toLocaleDateString("en-CA", {
+		? fmtDate(event.startDate, {
 				weekday: "short",
 				month: "short",
 				day: "numeric",
 				hour: "numeric",
 				minute: "2-digit",
-				timeZone: "America/Toronto",
 			})
 		: "TBD";
-	const displayTitle = event.displayTitle ?? event.title;
 	const syncedLabel = event.syncedAt
-		? new Date(event.syncedAt).toLocaleString("en-CA", {
-				month: "short",
-				day: "numeric",
-				hour: "numeric",
-				minute: "2-digit",
-				timeZone: "America/Toronto",
-			})
+		? fmtDate(event.syncedAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 		: null;
 
 	return (
@@ -379,7 +371,7 @@ function PrimaryUpcomingCard({
 					<div className="flex items-start justify-between gap-2">
 						<div className="min-w-0">
 							<CardTitle className="text-base truncate">
-								{displayTitle}
+								{event.displayTitle ?? event.title}
 							</CardTitle>
 							<p className="text-sm text-muted-foreground mt-0.5">{date}</p>
 						</div>
@@ -395,21 +387,11 @@ function PrimaryUpcomingCard({
 						</div>
 					</div>
 					<div className="flex items-center justify-end mt-2 pt-2 border-t border-border/50">
-						<button
-							onClick={(e) => {
-								e.preventDefault();
-								e.stopPropagation();
-								onSync(event.id);
-							}}
-							disabled={syncing}
-							className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50 transition-colors"
-						>
-							{syncing
-								? "Syncing…"
-								: syncedLabel
-									? `Synced ${syncedLabel} · Sync now`
-									: "Sync from Partiful"}
-						</button>
+						<SyncButton
+							eventId={event.id}
+							{...syncProps}
+							label={syncedLabel ? `Synced ${syncedLabel} · Sync now` : "Sync from Partiful"}
+						/>
 					</div>
 				</CardHeader>
 			</Card>
@@ -417,93 +399,41 @@ function PrimaryUpcomingCard({
 	);
 }
 
-function CompactUpcomingTile({
+// Compact tiles (later upcoming runs) lead with the date; past-run tiles lead with the title.
+function RunTile({
 	event,
-	onSync,
-	syncing,
-}: {
-	event: PartifulEvent;
-	onSync: (eventId: string) => void;
-	syncing: boolean;
-}) {
-	const date = event.startDate
-		? new Date(event.startDate).toLocaleDateString("en-CA", {
-				weekday: "short",
-				month: "short",
-				day: "numeric",
-				timeZone: "America/Toronto",
-			})
-		: "TBD";
-	const displayTitle = event.displayTitle ?? event.title;
-
-	return (
-		<Link
-			href={`/runs/${event.id}`}
-			className="flex items-center justify-between px-4 py-2 rounded-lg border hover:bg-muted/30 transition-colors"
-		>
-			<span className="text-sm font-medium">{date}</span>
-			<span className="text-xs text-muted-foreground truncate ml-3 flex-1 text-right">
-				{displayTitle}
-			</span>
-			<button
-				onClick={(e) => {
-					e.preventDefault();
-					e.stopPropagation();
-					onSync(event.id);
-				}}
-				disabled={syncing}
-				className="ml-3 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50 transition-colors shrink-0"
+	compact = false,
+	...syncProps
+}: SyncProps & { event: PartifulEvent; compact?: boolean }) {
+	const title = event.displayTitle ?? event.title;
+	if (compact)
+		return (
+			<Link
+				href={`/runs/${event.id}`}
+				className="flex items-center justify-between px-4 py-2 rounded-lg border hover:bg-muted/30 transition-colors"
 			>
-				{syncing ? "Syncing…" : "Sync"}
-			</button>
-		</Link>
-	);
-}
-
-function PastRunTile({
-	event,
-	onSync,
-	syncing,
-}: {
-	event: PartifulEvent;
-	onSync: (eventId: string) => void;
-	syncing: boolean;
-}) {
-	const date = event.startDate
-		? new Date(event.startDate).toLocaleDateString("en-CA", {
-				weekday: "short",
-				month: "short",
-				day: "numeric",
-				timeZone: "America/Toronto",
-			})
-		: "TBD";
-	const displayTitle = event.displayTitle ?? event.title;
-
+				<span className="text-sm font-medium">{shortDate(event)}</span>
+				<span className="text-xs text-muted-foreground truncate ml-3 flex-1 text-right">
+					{title}
+				</span>
+				<SyncButton eventId={event.id} {...syncProps} className="ml-3 shrink-0" />
+			</Link>
+		);
 	return (
 		<Link
 			href={`/runs/${event.id}`}
 			className="flex items-center justify-between px-4 py-2.5 rounded-lg border hover:bg-muted/30 transition-colors gap-3"
 		>
 			<div className="min-w-0 flex-1">
-				<p className="text-sm font-medium truncate">{displayTitle}</p>
-				<p className="text-xs text-muted-foreground">{date}</p>
+				<p className="text-sm font-medium truncate">{title}</p>
+				<p className="text-xs text-muted-foreground">{shortDate(event)}</p>
 			</div>
 			{event.totalCount > 0 && (
 				<span className="text-xs text-muted-foreground shrink-0">
 					{event.paidCount}/{event.totalCount} paid
 				</span>
 			)}
-			<button
-				onClick={(e) => {
-					e.preventDefault();
-					e.stopPropagation();
-					onSync(event.id);
-				}}
-				disabled={syncing}
-				className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50 transition-colors shrink-0"
-			>
-				{syncing ? "Syncing…" : "Sync"}
-			</button>
+			<SyncButton eventId={event.id} {...syncProps} className="shrink-0" />
 		</Link>
 	);
 }

@@ -25,36 +25,21 @@ export default function RootLayout({
 					<Link href="/" className="font-semibold text-lg">
 						🏐 VBall Tracker
 					</Link>
-					<Link
-						href="/"
-						className="text-sm text-muted-foreground hover:text-foreground"
-					>
-						Runs
-					</Link>
-					<Link
-						href="/calendar"
-						className="text-sm text-muted-foreground hover:text-foreground"
-					>
-						Calendar
-					</Link>
-					<Link
-						href="/players"
-						className="text-sm text-muted-foreground hover:text-foreground"
-					>
-						Players
-					</Link>
-					<Link
-						href="/audit-log"
-						className="text-sm text-muted-foreground hover:text-foreground"
-					>
-						Audit Log
-					</Link>
-					<Link
-						href="/reconcile"
-						className="text-sm text-muted-foreground hover:text-foreground"
-					>
-						Reconcile
-					</Link>
+					{[
+						["/", "Runs"],
+						["/calendar", "Calendar"],
+						["/players", "Players"],
+						["/audit-log", "Audit Log"],
+						["/reconcile", "Reconcile"],
+					].map(([href, label]) => (
+						<Link
+							key={href}
+							href={href}
+							className="text-sm text-muted-foreground hover:text-foreground"
+						>
+							{label}
+						</Link>
+					))}
 					<span className="ml-auto text-xs text-muted-foreground">
 						v{version}
 					</span>

@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { buildOwedReminder } from "@/lib/utils";
+import { buildOwedReminder, fmtDate, sendJson } from "@/lib/utils";
+import { InlineEdit, PaidButton, PrevNextNav, useCopied } from "@/components/shared";
 
 interface PlayerBasic {
 	userId: string;
@@ -49,11 +50,7 @@ export default function PlayerProfilePage({
 	const router = useRouter();
 	const [player, setPlayer] = useState<PlayerProfile | null>(null);
 	const [loading, setLoading] = useState(true);
-	const [editingName, setEditingName] = useState(false);
-	const [nameVal, setNameVal] = useState("");
-	const [editingNotes, setEditingNotes] = useState(false);
-	const [notesVal, setNotesVal] = useState("");
-	const [copied, setCopied] = useState(false);
+	const { copied, copy } = useCopied();
 	const [showMerge, setShowMerge] = useState(false);
 	const [mergeQuery, setMergeQuery] = useState("");
 	const [mergePlayers, setMergePlayers] = useState<PlayerBasic[]>([]);
@@ -68,10 +65,7 @@ export default function PlayerProfilePage({
 			fetch("/api/players"),
 		]);
 		if (res.ok) {
-			const data = await res.json();
-			setPlayer(data);
-			setNameVal(data.displayName ?? "");
-			setNotesVal(data.notes ?? "");
+			setPlayer(await res.json());
 		}
 		if (allRes.ok) {
 			const all = (await allRes.json()) as PlayerBasic[];
@@ -88,28 +82,9 @@ export default function PlayerProfilePage({
 		load();
 	}, [load]);
 
-	const saveName = async () => {
-		await fetch(`/api/players/${params.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ displayName: nameVal.trim() || null }),
-		});
-		setPlayer((prev) =>
-			prev ? { ...prev, displayName: nameVal.trim() || null } : prev,
-		);
-		setEditingName(false);
-	};
-
-	const saveNotes = async () => {
-		await fetch(`/api/players/${params.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ notes: notesVal.trim() || null }),
-		});
-		setPlayer((prev) =>
-			prev ? { ...prev, notes: notesVal.trim() || null } : prev,
-		);
-		setEditingNotes(false);
+	const saveProfile = async (fields: { displayName?: string | null; notes?: string | null }) => {
+		await sendJson(`/api/players/${params.id}`, fields, "PATCH");
+		setPlayer((prev) => (prev ? { ...prev, ...fields } : prev));
 	};
 
 	const recordPayment = async (
@@ -118,10 +93,10 @@ export default function PlayerProfilePage({
 		amountOwed: number,
 		amountPaid: number | null,
 	) => {
-		await fetch(`/api/runs/${eventId}/payments`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ userId, amount: amountOwed, amountPaid }),
+		await sendJson(`/api/runs/${eventId}/payments`, {
+			userId,
+			amount: amountOwed,
+			amountPaid,
 		});
 		setPlayer((prev) => {
 			if (!prev) return prev;
@@ -170,10 +145,8 @@ export default function PlayerProfilePage({
 	const doMerge = async () => {
 		if (!mergeTarget) return;
 		setMerging(true);
-		const res = await fetch(`/api/players/${params.id}/merge`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ targetUserId: mergeTarget.userId }),
+		const res = await sendJson(`/api/players/${params.id}/merge`, {
+			targetUserId: mergeTarget.userId,
 		});
 		if (res.ok) {
 			router.push(`/players/${mergeTarget.userId}`);
@@ -190,20 +163,11 @@ export default function PlayerProfilePage({
 				r.startDate != null &&
 				r.startDate <= new Date().toISOString(),
 		);
-		const lines = unpaidRuns.map((r) => {
-			const date = r.startDate
-				? new Date(r.startDate).toLocaleDateString("en-CA", {
-						month: "short",
-						day: "numeric",
-						timeZone: "America/Toronto",
-					})
-				: "Unknown date";
-			return `• ${date} ($${r.amountOwed.toFixed(2)})`;
-		});
-		const msg = buildOwedReminder(player.balance, lines);
-		await navigator.clipboard.writeText(msg);
-		setCopied(true);
-		setTimeout(() => setCopied(false), 2000);
+		// unpaidRuns all have a startDate (filtered above)
+		const lines = unpaidRuns.map(
+			(r) => `• ${fmtDate(r.startDate!, { month: "short", day: "numeric" })} ($${r.amountOwed.toFixed(2)})`,
+		);
+		await copy(buildOwedReminder(player.balance, lines));
 	};
 
 	if (loading) return <p className="text-muted-foreground">Loading...</p>;
@@ -213,84 +177,29 @@ export default function PlayerProfilePage({
 
 	return (
 		<div className="space-y-6">
-			<div className="flex items-center justify-between text-sm">
-				{prevPlayerId ? (
-					<Link
-						href={`/players/${prevPlayerId}`}
-						className="text-muted-foreground hover:text-foreground"
-					>
-						← Prev player
-					</Link>
-				) : (
-					<span />
-				)}
-				<Link
-					href="/players"
-					className="text-xs text-muted-foreground hover:text-foreground"
-				>
-					All players
-				</Link>
-				{nextPlayerId ? (
-					<Link
-						href={`/players/${nextPlayerId}`}
-						className="text-muted-foreground hover:text-foreground"
-					>
-						Next player →
-					</Link>
-				) : (
-					<span />
-				)}
-			</div>
+			<PrevNextNav kind="player" prevId={prevPlayerId} nextId={nextPlayerId} allHref="/players" />
 
 			<div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
 				<div className="space-y-1">
-					{editingName ? (
-						<div className="flex items-center gap-2">
-							<input
-								value={nameVal}
-								onChange={(e) => setNameVal(e.target.value)}
-								className="text-2xl font-bold border-b border-input bg-transparent outline-none w-full sm:w-auto"
-								autoFocus
-								onKeyDown={(e) => {
-									if (e.key === "Enter") saveName();
-									if (e.key === "Escape") setEditingName(false);
-								}}
-							/>
-							<Button size="sm" onClick={saveName}>
-								Save
-							</Button>
-							<Button
-								size="sm"
-								variant="ghost"
-								onClick={() => setEditingName(false)}
+					<InlineEdit
+						value={player.displayName ?? ""}
+						onSave={(v) => saveProfile({ displayName: v.trim() || null })}
+						inputClassName="text-2xl font-bold border-b border-input bg-transparent outline-none w-full sm:w-auto"
+						display={(edit) => (
+							<h1
+								className="text-2xl font-bold cursor-pointer hover:underline decoration-dotted"
+								onClick={edit}
+								title="Click to set display name"
 							>
-								✕
-							</Button>
-						</div>
-					) : (
-						<h1
-							className="text-2xl font-bold cursor-pointer hover:underline decoration-dotted"
-							onClick={() => setEditingName(true)}
-							title="Click to set display name"
-						>
-							{displayName} ✎
-						</h1>
-					)}
+								{displayName} ✎
+							</h1>
+						)}
+					/>
 					{player.displayName && (
 						<p className="text-sm text-muted-foreground flex items-center gap-2">
 							<span>Partiful: {player.name}</span>
 							<button
-								onClick={async () => {
-									await fetch(`/api/players/${params.id}`, {
-										method: "PATCH",
-										headers: { "Content-Type": "application/json" },
-										body: JSON.stringify({ displayName: null }),
-									});
-									setPlayer((prev) =>
-										prev ? { ...prev, displayName: null } : prev,
-									);
-									setNameVal("");
-								}}
+								onClick={() => saveProfile({ displayName: null })}
 								className="text-xs text-muted-foreground/60 hover:text-destructive transition-colors"
 								title="Remove alias"
 							>
@@ -325,7 +234,7 @@ export default function PlayerProfilePage({
 					</p>
 					{player.balance < 0 && (
 						<Button size="sm" variant="outline" onClick={copyReminder}>
-							{copied ? "Copied!" : "Copy reminder"}
+							{copied != null ? "Copied!" : "Copy reminder"}
 						</Button>
 					)}
 				</div>
@@ -366,35 +275,19 @@ export default function PlayerProfilePage({
 				<p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">
 					Notes
 				</p>
-				{editingNotes ? (
-					<div className="space-y-2">
-						<textarea
-							value={notesVal}
-							onChange={(e) => setNotesVal(e.target.value)}
-							className="w-full border rounded px-2 py-1 text-sm min-h-[60px]"
-							autoFocus
-						/>
-						<div className="flex gap-2">
-							<Button size="sm" onClick={saveNotes}>
-								Save
-							</Button>
-							<Button
-								size="sm"
-								variant="ghost"
-								onClick={() => setEditingNotes(false)}
-							>
-								Cancel
-							</Button>
-						</div>
-					</div>
-				) : (
-					<p
-						className="text-sm text-muted-foreground cursor-pointer hover:text-foreground"
-						onClick={() => setEditingNotes(true)}
-					>
-						{player.notes || <em>Add notes...</em>}
-					</p>
-				)}
+				<InlineEdit
+					multiline
+					value={player.notes ?? ""}
+					onSave={(v) => saveProfile({ notes: v.trim() || null })}
+					display={(edit) => (
+						<p
+							className="text-sm text-muted-foreground cursor-pointer hover:text-foreground"
+							onClick={edit}
+						>
+							{player.notes || <em>Add notes...</em>}
+						</p>
+					)}
+				/>
 			</div>
 
 			{params.id.startsWith("manual-") && (
@@ -531,6 +424,38 @@ export default function PlayerProfilePage({
 	);
 }
 
+type RecordPayment = (
+	eventId: string,
+	userId: string,
+	amountOwed: number,
+	amountPaid: number | null,
+) => void;
+
+// The player's own fee followed by each +1 fee they brought to the run.
+function feesOf(run: RunEntry, playerId: string) {
+	return [
+		{ userId: playerId, isPlusOne: false, amountOwed: run.amountOwed, amountPaid: run.amountPaid, paid: run.paid },
+		...run.plusOnes.map((p1) => ({ ...p1, isPlusOne: true })),
+	];
+}
+
+function runDisplay(run: RunEntry) {
+	return {
+		isFuture: run.startDate != null && run.startDate > new Date().toISOString(),
+		date: run.startDate
+			? fmtDate(run.startDate, { month: "short", day: "numeric", year: "numeric" })
+			: "—",
+	};
+}
+
+function StatusBadge({ paid, small = false }: { paid: boolean; small?: boolean }) {
+	return (
+		<Badge variant={paid ? "default" : "outline"} className={small ? "text-xs" : undefined}>
+			{paid ? "paid" : "unpaid"}
+		</Badge>
+	);
+}
+
 function RunHistoryRow({
 	run,
 	playerId,
@@ -540,107 +465,48 @@ function RunHistoryRow({
 	run: RunEntry;
 	playerId: string;
 	striped: boolean;
-	onRecord: (
-		eventId: string,
-		userId: string,
-		amountOwed: number,
-		amountPaid: number | null,
-	) => void;
+	onRecord: RecordPayment;
 }) {
-	const isFuture =
-		run.startDate != null && run.startDate > new Date().toISOString();
-
-	const date = run.startDate
-		? new Date(run.startDate).toLocaleDateString("en-CA", {
-				month: "short",
-				day: "numeric",
-				year: "numeric",
-				timeZone: "America/Toronto",
-			})
-		: "—";
-
-	const status = !run.paid ? "unpaid" : "paid";
-
+	const { isFuture, date } = runDisplay(run);
 	return (
 		<>
-			<tr
-				className={`${striped ? "bg-muted/30" : "bg-background"} ${isFuture ? "opacity-50" : ""}`}
-			>
-				<td className="px-4 py-2">
-					<Link
-						href={`/runs/${run.eventId}`}
-						className="font-medium hover:underline"
+			{feesOf(run, playerId).map((fee) => {
+				const cell = fee.isPlusOne ? "px-4 py-1.5 text-center text-xs" : "px-4 py-2 text-center";
+				return (
+					<tr
+						key={fee.userId}
+						className={`${striped ? "bg-muted/30" : "bg-background"} ${isFuture ? "opacity-50" : ""} ${fee.isPlusOne ? "opacity-80" : ""}`}
 					>
-						{run.title}
-					</Link>
-					<p className="text-xs text-muted-foreground">{date}</p>
-				</td>
-				<td className="px-4 py-2 text-center">${run.amountOwed.toFixed(2)}</td>
-				<td className="px-4 py-2 text-center">
-					{run.amountPaid != null ? `$${run.amountPaid.toFixed(2)}` : "—"}
-				</td>
-				<td className="px-4 py-2 text-center">
-					<Badge variant={status === "paid" ? "default" : "outline"}>
-						{status}
-					</Badge>
-				</td>
-				<td className="px-4 py-2 text-right">
-					<Button
-						size="sm"
-						variant={run.paid ? "default" : "outline"}
-						onClick={() =>
-							onRecord(
-								run.eventId,
-								playerId,
-								run.amountOwed,
-								run.paid ? null : run.amountOwed,
-							)
-						}
-					>
-						{run.paid ? "✓ Paid" : "Mark Paid"}
-					</Button>
-				</td>
-			</tr>
-			{run.plusOnes.map((p1) => (
-				<tr
-					key={p1.userId}
-					className={`${striped ? "bg-muted/30" : "bg-background"} ${isFuture ? "opacity-50" : ""} opacity-80`}
-				>
-					<td className="pl-8 pr-4 py-1.5">
-						<span className="text-xs text-muted-foreground">+1</span>
-					</td>
-					<td className="px-4 py-1.5 text-center text-xs">
-						${p1.amountOwed.toFixed(2)}
-					</td>
-					<td className="px-4 py-1.5 text-center text-xs">
-						{p1.amountPaid != null ? `$${p1.amountPaid.toFixed(2)}` : "—"}
-					</td>
-					<td className="px-4 py-1.5 text-center">
-						<Badge
-							variant={p1.paid ? "default" : "outline"}
-							className="text-xs"
-						>
-							{p1.paid ? "paid" : "unpaid"}
-						</Badge>
-					</td>
-					<td className="px-4 py-1.5 text-right">
-						<Button
-							size="sm"
-							variant={p1.paid ? "default" : "outline"}
-							onClick={() =>
-								onRecord(
-									run.eventId,
-									p1.userId,
-									p1.amountOwed,
-									p1.paid ? null : p1.amountOwed,
-								)
-							}
-						>
-							{p1.paid ? "✓ Paid" : "Mark Paid"}
-						</Button>
-					</td>
-				</tr>
-			))}
+						{fee.isPlusOne ? (
+							<td className="pl-8 pr-4 py-1.5">
+								<span className="text-xs text-muted-foreground">+1</span>
+							</td>
+						) : (
+							<td className="px-4 py-2">
+								<Link href={`/runs/${run.eventId}`} className="font-medium hover:underline">
+									{run.title}
+								</Link>
+								<p className="text-xs text-muted-foreground">{date}</p>
+							</td>
+						)}
+						<td className={cell}>${fee.amountOwed.toFixed(2)}</td>
+						<td className={cell}>
+							{fee.amountPaid != null ? `$${fee.amountPaid.toFixed(2)}` : "—"}
+						</td>
+						<td className={fee.isPlusOne ? "px-4 py-1.5 text-center" : "px-4 py-2 text-center"}>
+							<StatusBadge paid={fee.paid} small={fee.isPlusOne} />
+						</td>
+						<td className={fee.isPlusOne ? "px-4 py-1.5 text-right" : "px-4 py-2 text-right"}>
+							<PaidButton
+								paid={fee.paid}
+								onToggle={() =>
+									onRecord(run.eventId, fee.userId, fee.amountOwed, fee.paid ? null : fee.amountOwed)
+								}
+							/>
+						</td>
+					</tr>
+				);
+			})}
 		</>
 	);
 }
@@ -652,26 +518,24 @@ function MobileRunCard({
 }: {
 	run: RunEntry;
 	playerId: string;
-	onRecord: (
-		eventId: string,
-		userId: string,
-		amountOwed: number,
-		amountPaid: number | null,
-	) => void;
+	onRecord: RecordPayment;
 }) {
-	const isFuture =
-		run.startDate != null && run.startDate > new Date().toISOString();
-
-	const date = run.startDate
-		? new Date(run.startDate).toLocaleDateString("en-CA", {
-				month: "short",
-				day: "numeric",
-				year: "numeric",
-				timeZone: "America/Toronto",
-			})
-		: "—";
-
-	const status = !run.paid ? "unpaid" : "paid";
+	const { isFuture, date } = runDisplay(run);
+	const [own, ...plusOnes] = feesOf(run, playerId);
+	const amounts = (fee: typeof own) => (
+		<>
+			<span>Owed: ${fee.amountOwed.toFixed(2)}</span>
+			{fee.amountPaid != null && <span>Paid: ${fee.amountPaid.toFixed(2)}</span>}
+		</>
+	);
+	const toggle = (fee: typeof own) => (
+		<PaidButton
+			paid={fee.paid}
+			onToggle={() =>
+				onRecord(run.eventId, fee.userId, fee.amountOwed, fee.paid ? null : fee.amountOwed)
+			}
+		/>
+	);
 
 	return (
 		<div
@@ -687,66 +551,22 @@ function MobileRunCard({
 					</Link>
 					<p className="text-xs text-muted-foreground">{date}</p>
 				</div>
-				<Badge variant={status === "paid" ? "default" : "outline"}>
-					{status}
-				</Badge>
+				<StatusBadge paid={own.paid} />
 			</div>
-			<div className="flex items-center gap-3 text-sm text-muted-foreground">
-				<span>Owed: ${run.amountOwed.toFixed(2)}</span>
-				{run.amountPaid != null && (
-					<span>Paid: ${run.amountPaid.toFixed(2)}</span>
-				)}
-			</div>
-			<Button
-				size="sm"
-				variant={run.paid ? "default" : "outline"}
-				onClick={() =>
-					onRecord(
-						run.eventId,
-						playerId,
-						run.amountOwed,
-						run.paid ? null : run.amountOwed,
-					)
-				}
-			>
-				{run.paid ? "✓ Paid" : "Mark Paid"}
-			</Button>
-			{run.plusOnes.length > 0 && (
+			<div className="flex items-center gap-3 text-sm text-muted-foreground">{amounts(own)}</div>
+			{toggle(own)}
+			{plusOnes.length > 0 && (
 				<div className="border-t pt-2 mt-1 space-y-2">
-					{run.plusOnes.map((p1) => (
-						<div
-							key={p1.userId}
-							className="pl-3 border-l-2 border-muted space-y-1"
-						>
+					{plusOnes.map((p1) => (
+						<div key={p1.userId} className="pl-3 border-l-2 border-muted space-y-1">
 							<div className="flex items-center justify-between gap-2">
 								<span className="text-xs text-muted-foreground">+1</span>
-								<Badge
-									variant={p1.paid ? "default" : "outline"}
-									className="text-xs"
-								>
-									{p1.paid ? "paid" : "unpaid"}
-								</Badge>
+								<StatusBadge paid={p1.paid} small />
 							</div>
 							<div className="flex items-center gap-3 text-xs text-muted-foreground">
-								<span>Owed: ${p1.amountOwed.toFixed(2)}</span>
-								{p1.amountPaid != null && (
-									<span>Paid: ${p1.amountPaid.toFixed(2)}</span>
-								)}
+								{amounts(p1)}
 							</div>
-							<Button
-								size="sm"
-								variant={p1.paid ? "default" : "outline"}
-								onClick={() =>
-									onRecord(
-										run.eventId,
-										p1.userId,
-										p1.amountOwed,
-										p1.paid ? null : p1.amountOwed,
-									)
-								}
-							>
-								{p1.paid ? "✓ Paid" : "Mark Paid"}
-							</Button>
+							{toggle(p1)}
 						</div>
 					))}
 				</div>

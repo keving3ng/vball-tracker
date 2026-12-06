@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { GmailReceipts } from "@/components/gmail-receipts";
+import { fmtDate as fmtTz } from "@/lib/utils";
 
 interface UnpaidRun {
 	eventId: string;
@@ -182,14 +183,21 @@ function findBestRuns(
 
 	return eligible
 		.filter((_, i) => bestMask & (1 << i))
-		.map((r) => ({
-			eventId: r.eventId,
-			title: r.title,
-			startDate: r.startDate,
-			amountOwed: r.amountOwed,
-			userId: r.plusOneUserId ?? playerId,
-			isPlusOne: r.plusOneUserId != null,
-		}));
+		.map((r) => toAssignment(r, playerId));
+}
+
+// Key identifying one fee: the payer (player or their +1) and the run.
+const feeKey = (r: UnpaidRun, playerId: string) => `${r.plusOneUserId ?? playerId}:${r.eventId}`;
+
+function toAssignment(r: UnpaidRun, playerId: string): RunAssignment {
+	return {
+		eventId: r.eventId,
+		title: r.title,
+		startDate: r.startDate,
+		amountOwed: r.amountOwed,
+		userId: r.plusOneUserId ?? playerId,
+		isPlusOne: r.plusOneUserId != null,
+	};
 }
 
 // ── Local storage key ─────────────────────────────────────────────────────────
@@ -319,10 +327,7 @@ export default function ReconcilePage() {
 	const totalRuns = associations.reduce((s, a) => s + a.runs.length, 0);
 
 	const fmtDate = (iso: string) =>
-		new Date(iso + (iso.length === 10 ? "T00:00:00" : "")).toLocaleDateString(
-			"en-CA",
-			{ month: "short", day: "numeric", timeZone: "America/Toronto" },
-		);
+		fmtTz(iso + (iso.length === 10 ? "T00:00:00" : ""), { month: "short", day: "numeric" });
 
 	// ── Render ──────────────────────────────────────────────────────────────────
 
@@ -557,19 +562,8 @@ export default function ReconcilePage() {
 												prev.map((a) => {
 													if (a.txIdx !== assoc.txIdx) return a;
 													const runs = player.unpaidRuns
-														.filter((r) =>
-															keys.includes(
-																`${r.plusOneUserId ?? player.userId}:${r.eventId}`,
-															),
-														)
-														.map((r) => ({
-															eventId: r.eventId,
-															title: r.title,
-															startDate: r.startDate,
-															amountOwed: r.amountOwed,
-															userId: r.plusOneUserId ?? player.userId,
-															isPlusOne: r.plusOneUserId != null,
-														}));
+														.filter((r) => keys.includes(feeKey(r, player.userId)))
+														.map((r) => toAssignment(r, player.userId));
 													const sum = runs.reduce((s, r) => s + r.amountOwed, 0);
 													return {
 														...a,
@@ -667,7 +661,7 @@ function RunOverride({
 			</p>
 			<div className="space-y-1">
 				{eligible.map((r) => {
-					const key = `${r.plusOneUserId ?? player.userId}:${r.eventId}`;
+					const key = feeKey(r, player.userId);
 					const checked = selectedKeys.includes(key);
 					return (
 						<label

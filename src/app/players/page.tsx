@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { buildOwedReminder } from "@/lib/utils";
+import { buildOwedReminder, fmtDate } from "@/lib/utils";
+import { useCopied } from "@/components/shared";
 
 interface PlayerStats {
 	userId: string;
@@ -17,20 +18,23 @@ interface PlayerStats {
 type SortKey = "name" | "runs" | "balance" | "lastAttended";
 type SortDir = "asc" | "desc";
 
-function fmtDate(iso: string | null): string {
-	if (!iso) return "—";
-	return new Date(iso).toLocaleDateString("en-CA", {
-		month: "short",
-		day: "numeric",
-		year: "numeric",
-		timeZone: "America/Toronto",
-	});
+function fmtDay(iso: string | null): string {
+	return iso ? fmtDate(iso, { month: "short", day: "numeric", year: "numeric" }) : "—";
+}
+
+// Owed amounts in red, credit in green, a dash when settled.
+function BalanceText({ balance, className = "" }: { balance: number; className?: string }) {
+	if (balance < 0)
+		return <span className={`text-destructive font-medium ${className}`}>${Math.abs(balance).toFixed(2)} owed</span>;
+	if (balance > 0)
+		return <span className={`text-green-600 font-medium ${className}`}>${balance.toFixed(2)} credit</span>;
+	return <span className={className}>—</span>;
 }
 
 export default function PlayersPage() {
 	const [players, setPlayers] = useState<PlayerStats[]>([]);
 	const [loading, setLoading] = useState(true);
-	const [copiedId, setCopiedId] = useState<string | null>(null);
+	const { copied: copiedId, copy } = useCopied();
 	const [sortKey, setSortKey] = useState<SortKey>("runs");
 	const [sortDir, setSortDir] = useState<SortDir>("desc");
 
@@ -46,9 +50,7 @@ export default function PlayersPage() {
 
 	async function copyReminder(p: PlayerStats) {
 		// No per-run breakdown on this page — the profile page itemizes it.
-		await navigator.clipboard.writeText(buildOwedReminder(p.balance, []));
-		setCopiedId(p.userId);
-		setTimeout(() => setCopiedId((id) => (id === p.userId ? null : id)), 2000);
+		await copy(buildOwedReminder(p.balance, []), p.userId);
 	}
 
 	function toggleSort(key: SortKey) {
@@ -129,30 +131,23 @@ export default function PlayersPage() {
 							<p className="text-xs text-muted-foreground">
 								{p.totalRuns} runs
 								{p.lastAttendedDate && (
-									<span className="ml-2">· {fmtDate(p.lastAttendedDate)}</span>
+									<span className="ml-2">· {fmtDay(p.lastAttendedDate)}</span>
 								)}
 							</p>
 						</Link>
 						<div className="flex items-center gap-2 shrink-0 ml-2">
-							{p.balance < 0 ? (
-								<>
-									<button
-										onClick={() => copyReminder(p)}
-										className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-									>
-										{copiedId === p.userId ? "Copied!" : "Copy"}
-									</button>
-									<span className="text-destructive font-medium text-sm">
-										${Math.abs(p.balance).toFixed(2)} owed
-									</span>
-								</>
-							) : p.balance > 0 ? (
-								<span className="text-green-600 font-medium text-sm">
-									${p.balance.toFixed(2)} credit
-								</span>
-							) : (
-								<span className="text-muted-foreground text-sm">—</span>
+							{p.balance < 0 && (
+								<button
+									onClick={() => copyReminder(p)}
+									className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+								>
+									{copiedId === p.userId ? "Copied!" : "Copy"}
+								</button>
 							)}
+							<BalanceText
+								balance={p.balance}
+								className={p.balance === 0 ? "text-muted-foreground text-sm" : "text-sm"}
+							/>
 						</div>
 					</div>
 				))}
@@ -199,20 +194,10 @@ export default function PlayersPage() {
 								</td>
 								<td className="px-4 py-2 text-center">{p.totalRuns}</td>
 								<td className="px-4 py-2 text-center text-muted-foreground">
-									{fmtDate(p.lastAttendedDate)}
+									{fmtDay(p.lastAttendedDate)}
 								</td>
 								<td className="px-4 py-2 text-center">
-									{p.balance < 0 ? (
-										<span className="text-destructive font-medium">
-											${Math.abs(p.balance).toFixed(2)} owed
-										</span>
-									) : p.balance > 0 ? (
-										<span className="text-green-600 font-medium">
-											${p.balance.toFixed(2)} credit
-										</span>
-									) : (
-										"—"
-									)}
+									<BalanceText balance={p.balance} />
 								</td>
 								<td className="px-4 py-2 text-right">
 									{p.balance < 0 && (
