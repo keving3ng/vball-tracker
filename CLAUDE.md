@@ -115,6 +115,18 @@ npx tsx src/lib/test-partiful.ts <eventId>    # Test Partiful API
 docker compose up --build                      # Build + run in Docker
 ```
 
+## Testing
+
+There is no automated test suite yet; `npm run build` (type check + build) is the gate. `src/lib/test-partiful.ts` is a manual live-API probe, not a test: it never fails (exit 0) and is excluded from the Docker image. When adding tests:
+
+- Test behaviour through public interfaces (API routes, exported `db.ts` queries/functions), not internals or mocks of them.
+- One test per behaviour or branch; prefer table-driven cases over copy-pasted tests.
+- No tests for trivial getters, constants, framework/library behaviour (Next.js, SQLite, shadcn), or snapshots nobody reads.
+- Regression tests name their bug (ticket id or one-line description) in the test name.
+- A new test must fail without the change it guards — check it before committing.
+- Highest-value targets: money math (balances, splits, `isHosting` exclusion), event filtering, Gmail receipt verification.
+- When adding more than a handful of tests, or the suite gets slower, review its size and cut duplicates in the same change.
+
 ## Coding Conventions
 
 - API routes: Next.js App Router format, `NextResponse.json()`
