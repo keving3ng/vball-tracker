@@ -89,7 +89,7 @@ All prepared queries are on `queries` export from `db.ts`.
 
 ## Deploy Pipeline
 
-**Keg is the sole deployment authority** (`keg.json` holds the build allowlist). The legacy GitHub Actions deploy (`.github/workflows/deploy.yml`) is retired and disabled; pushing to `main` does NOT deploy.
+**Keg is the sole deployment authority** (`keg.json` holds the build allowlist). Pushing to `main` does NOT deploy.
 
 ```bash
 export WORKBENCH_TASK_ID=<ticket> KEG_AGENT=<unique-agent-name>
