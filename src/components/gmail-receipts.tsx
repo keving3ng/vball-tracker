@@ -14,7 +14,7 @@ function exactSuggestion(runs: Run[], amount: number) {
 	const eligible = runs.slice(0, 15);
 	for (let mask = 1; mask < 1 << eligible.length; mask++) {
 		let total = 0;
-		for (let i = 0; i < eligible.length; i++) if (mask & (1 << i)) total += eligible[i].amountOwed;
+		for (let i = 0; i < eligible.length; i++) if (mask & (1 << i)) total += eligible[i]?.amountOwed ?? 0;
 		if (Math.abs(total - amount) < 0.005) return eligible.filter((_, i) => mask & (1 << i));
 	}
 	return [] as Run[];

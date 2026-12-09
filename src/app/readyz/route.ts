@@ -12,7 +12,7 @@ export async function GET() {
     
     try {
       const integrity = db.pragma("integrity_check") as Array<{ integrity_check: string }>;
-      if (!integrity || integrity.length === 0 || integrity[0].integrity_check !== "ok") {
+      if (!integrity || integrity.length === 0 || integrity[0]?.integrity_check !== "ok") {
         return NextResponse.json({ status: "error", reason: "integrity_check_failed" }, { status: 503 });
       }
 

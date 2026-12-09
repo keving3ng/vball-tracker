@@ -70,9 +70,9 @@ export default function PlayerProfilePage({
 		if (allRes.ok) {
 			const all = (await allRes.json()) as PlayerBasic[];
 			const idx = all.findIndex((p) => p.userId === params.id);
-			setPrevPlayerId(idx > 0 ? all[idx - 1].userId : null);
+			setPrevPlayerId(all[idx - 1]?.userId ?? null);
 			setNextPlayerId(
-				idx >= 0 && idx < all.length - 1 ? all[idx + 1].userId : null,
+				idx >= 0 ? (all[idx + 1]?.userId ?? null) : null,
 			);
 		}
 		setLoading(false);
@@ -522,13 +522,15 @@ function MobileRunCard({
 }) {
 	const { isFuture, date } = runDisplay(run);
 	const [own, ...plusOnes] = feesOf(run, playerId);
-	const amounts = (fee: typeof own) => (
+	if (!own) return null;
+	type Fee = typeof own;
+	const amounts = (fee: Fee) => (
 		<>
 			<span>Owed: ${fee.amountOwed.toFixed(2)}</span>
 			{fee.amountPaid != null && <span>Paid: ${fee.amountPaid.toFixed(2)}</span>}
 		</>
 	);
-	const toggle = (fee: typeof own) => (
+	const toggle = (fee: Fee) => (
 		<PaidButton
 			paid={fee.paid}
 			onToggle={() =>

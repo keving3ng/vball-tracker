@@ -99,7 +99,7 @@ export default function CalendarPage() {
 		month: "short",
 		year: "numeric",
 	});
-	const last = displayMonths[2];
+	const last = displayMonths[2] ?? { year, month };
 	const lastLabel = new Date(last.year, last.month, 1).toLocaleDateString(
 		"en-CA",
 		{ month: "short", year: "numeric" },

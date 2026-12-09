@@ -60,15 +60,16 @@ function parseBankLog(text: string): ParsedTransaction[] {
 	const now = new Date();
 
 	for (let i = 0; i < lines.length; i++) {
-		const raw = lines[i];
+		const raw = lines[i] ?? "";
 		const trimmed = raw.trim();
 
 		const dateMatch = trimmed.match(
 			new RegExp(`^(${MONTH_NAMES})\\s+(\\d{1,2})$`),
 		);
 		if (dateMatch) {
-			const month = MONTHS[dateMatch[1]];
-			const day = parseInt(dateMatch[2]);
+			// The regex only matches MONTHS keys, so the fallback is unreachable.
+			const month = MONTHS[dateMatch[1] ?? ""] ?? 0;
+			const day = parseInt(dateMatch[2] ?? "");
 			let year = now.getFullYear();
 			const candidate = new Date(year, month, day);
 			if (candidate.getTime() - now.getTime() > 90 * 24 * 60 * 60 * 1000)
@@ -79,11 +80,11 @@ function parseBankLog(text: string): ParsedTransaction[] {
 
 		const transferMatch = trimmed.match(/^Interac e-Transfer From:\s+(.+)$/);
 		if (transferMatch && currentDate) {
-			const rawName = transferMatch[1].trim();
+			const rawName = (transferMatch[1] ?? "").trim();
 			let amount: number | null = null;
 
 			for (let j = i + 1; j < Math.min(i + 12, lines.length); j++) {
-				const next = lines[j];
+				const next = lines[j] ?? "";
 				// Indented lines are running balance — skip
 				if (next.startsWith("\t") || /^\s{2,}/.test(next)) continue;
 				const t = next.trim();
@@ -93,7 +94,7 @@ function parseBankLog(text: string): ParsedTransaction[] {
 				if (t.startsWith("Interac e-Transfer")) break;
 				const amtMatch = t.match(/^\$([\d,]+\.?\d*)$/);
 				if (amtMatch) {
-					amount = parseFloat(amtMatch[1].replace(/,/g, ""));
+					amount = parseFloat((amtMatch[1] ?? "").replace(/,/g, ""));
 					break;
 				}
 			}
@@ -164,7 +165,7 @@ function findBestRuns(
 		let size = 0;
 		for (let i = 0; i < n; i++) {
 			if (mask & (1 << i)) {
-				sum += eligible[i].amountOwed;
+				sum += eligible[i]?.amountOwed ?? 0;
 				size++;
 			}
 		}
@@ -273,8 +274,7 @@ export default function ReconcilePage() {
 
 	const buildAssociations = () => {
 		const list: Association[] = [];
-		for (let txIdx = 0; txIdx < transactions.length; txIdx++) {
-			const tx = transactions[txIdx];
+		for (const [txIdx, tx] of transactions.entries()) {
 			const mapped = nameMap[tx.rawName];
 			if (!mapped || mapped === "skip") continue;
 			const player = players.find((p) => p.userId === mapped);

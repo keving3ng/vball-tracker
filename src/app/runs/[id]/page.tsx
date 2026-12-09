@@ -145,8 +145,8 @@ export default function RunPage({ params }: { params: { id: string } }) {
 			];
 			all.sort((a, b) => compareStartDate(a, b));
 			const idx = all.findIndex((r) => r.id === params.id);
-			setPrevRunId(idx > 0 ? all[idx - 1].id : null);
-			setNextRunId(idx >= 0 && idx < all.length - 1 ? all[idx + 1].id : null);
+			setPrevRunId(all[idx - 1]?.id ?? null);
+			setNextRunId(idx >= 0 ? (all[idx + 1]?.id ?? null) : null);
 		}
 		setLoading(false);
 	}, [params.id, sync]);

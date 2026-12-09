@@ -25,13 +25,13 @@ export default function RootLayout({
 					<Link href="/" className="font-semibold text-lg">
 						🏐 VBall Tracker
 					</Link>
-					{[
+					{([
 						["/", "Runs"],
 						["/calendar", "Calendar"],
 						["/players", "Players"],
 						["/audit-log", "Audit Log"],
 						["/reconcile", "Reconcile"],
-					].map(([href, label]) => (
+					] as const).map(([href, label]) => (
 						<Link
 							key={href}
 							href={href}

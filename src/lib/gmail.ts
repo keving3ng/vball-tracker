@@ -121,12 +121,12 @@ export function parseInteracReceipt(message: any): ParsedReceipt | null {
 		text.match(/(?:from|sent by)\s*[:\-]?\s*([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,3})/i) ??
 		text.match(/([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,3})\s+sent you/i);
 	if (!amountMatch || !senderMatch) return null;
-	const amount = Number(amountMatch[1].replace(/,/g, ""));
+	const amount = Number((amountMatch[1] ?? "").replace(/,/g, ""));
 	if (!Number.isFinite(amount) || amount <= 0) return null;
 	const receivedAt = new Date(Number(message.internalDate)).toISOString();
 	return {
 		gmailMessageId: message.id,
-		senderName: senderMatch[1].trim(),
+		senderName: (senderMatch[1] ?? "").trim(),
 		amount,
 		transferDate: receivedAt.slice(0, 10),
 		receivedAt,
