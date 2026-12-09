@@ -9,3 +9,4 @@ data/
 .worktrees/
 tsconfig.tsbuildinfo
 .claude/settings.local.json
+proof-output/

@@ -131,6 +131,10 @@ docker compose up --build                      # Build + run in Docker
 - Highest-value targets: money math (balances, splits, `isHosting` exclusion), event filtering, Gmail receipt verification.
 - When adding more than a handful of tests, or the suite gets slower, review its size and cut duplicates in the same change.
 
+## Run-the-app proof
+
+`npm run proof` builds the app, starts `next start` with a throwaway `DATA_DIR` and fake Partiful (`scripts/proof/fake-partiful.cjs` preloaded via `NODE_OPTIONS`, data in `scripts/proof/fixtures.json`, dates relative to now), seeds costs and payments through the real API routes, screenshots every page with headless Chromium into `proof-output/` (gitignored), and writes `readyz.json` + `summary.md`. It exits non-zero if `/readyz` isn't 200 or a page fails/throws. `--no-build` reuses `.next`; `--keep-data` keeps the temp DB. Chromium comes from `$PROOF_CHROMIUM`, `/usr/bin/chromium`, or `npx playwright-core install chromium`. `.github/workflows/proof.yml` runs it on PRs touching `src/` and uploads the `app-proof` artifact. Page-by-page feature map: `docs/FEATURE-MAP.md` — update it when adding a page, and add the page to `PAGES` in `scripts/proof/run-proof.mjs`.
+
 ## Linting
 
 `npm run lint` (`eslint .`, flat config in `eslint.config.mjs`). House rules live in `eslint/guided-rules.mjs` as `guided/*` and every message ends with "Fix: ...": no `any`, no `!` non-null assertions, no `@ts-ignore`/`@ts-nocheck`, typed exports, no empty blocks, catch blocks must log/use/rethrow the error, no magic numbers (name a `const`), max nesting depth 2, and every `eslint-disable` needs `-- <reason> (<TICKET-ID>)`.

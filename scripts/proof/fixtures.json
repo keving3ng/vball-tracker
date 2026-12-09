@@ -1,0 +1,49 @@
+{
+  "_comment": "Fake Partiful data for scripts/proof. dayOffset is relative to now (negative = past). Only events with a vball title AND Kevin in ownerIds should reach the app.",
+  "events": [
+    { "id": "proof-past-1", "title": "WE (V)BALL 🏐 Week 1", "dayOffset": -14, "status": "PUBLISHED", "owner": "kevin" },
+    { "id": "proof-past-2", "title": "Volleyball Run #2", "dayOffset": -7, "status": "PUBLISHED", "owner": "kevin" },
+    { "id": "proof-cancelled", "title": "Vball (rained out)", "dayOffset": -3, "status": "CANCELED", "owner": "kevin" },
+    { "id": "proof-upcoming", "title": "WE (V)BALL 🏐🏐🏐", "dayOffset": 5, "status": "PUBLISHED", "owner": "kevin" },
+    { "id": "proof-not-vball", "title": "Board game night", "dayOffset": -10, "status": "PUBLISHED", "owner": "kevin" },
+    { "id": "proof-invited-only", "title": "Someone else's beach volleyball", "dayOffset": 3, "status": "PUBLISHED", "owner": "someone-else" }
+  ],
+  "players": {
+    "p-alex": "Alex Chen",
+    "p-bea": "Bea Martins",
+    "p-cam": "Cam Okafor",
+    "p-dee": "Dee Singh",
+    "p-eli": "Eli Novak",
+    "p-fay": "Fay Wong",
+    "p-gus": "Gus Laurent",
+    "p-hana": "Hana Ito"
+  },
+  "guests": {
+    "proof-past-1": [
+      { "user": "p-alex", "status": "GOING", "count": 1 },
+      { "user": "p-bea", "status": "GOING", "count": 2 },
+      { "user": "p-cam", "status": "GOING", "count": 1 },
+      { "user": "p-dee", "status": "GOING", "count": 1 },
+      { "user": "p-eli", "status": "GOING", "count": 1 },
+      { "user": "p-fay", "status": "DECLINED", "count": 1 }
+    ],
+    "proof-past-2": [
+      { "user": "p-alex", "status": "GOING", "count": 1 },
+      { "user": "p-cam", "status": "GOING", "count": 1 },
+      { "user": "p-eli", "status": "GOING", "count": 1 },
+      { "user": "p-fay", "status": "GOING", "count": 1 },
+      { "user": "p-gus", "status": "GOING", "count": 1 },
+      { "user": "p-hana", "status": "MAYBE", "count": 1 }
+    ],
+    "proof-cancelled": [
+      { "user": "p-alex", "status": "GOING", "count": 1 },
+      { "user": "p-dee", "status": "GOING", "count": 1 }
+    ],
+    "proof-upcoming": [
+      { "user": "p-alex", "status": "GOING", "count": 1 },
+      { "user": "p-bea", "status": "GOING", "count": 1 },
+      { "user": "p-gus", "status": "GOING", "count": 1 },
+      { "user": "p-hana", "status": "MAYBE", "count": 1 }
+    ]
+  }
+}
