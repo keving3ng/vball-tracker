@@ -1,11 +1,17 @@
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 const DATA_DIR = process.env.DATA_DIR ?? ".";
-fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const db = new Database(path.join(DATA_DIR, "vball.db"));
+// `next build` loads every route module in parallel workers to collect page data. If they all
+// open the same file and switch it to WAL at once, the build dies with SQLITE_BUSY, so the
+// build gets a throwaway in-memory DB instead (no route handler actually runs at build time).
+const isNextBuild = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
+if (!isNextBuild) fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const db = new Database(isNextBuild ? ":memory:" : path.join(DATA_DIR, "vball.db"));
 
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
