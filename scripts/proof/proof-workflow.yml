@@ -1,0 +1,65 @@
+# Copy to .github/workflows/proof.yml (agents cannot push workflow files: token lacks `workflow` scope).
+name: Run-the-app proof
+
+# Starts the app against fake Partiful data, screenshots every page and records /readyz.
+# Screenshots + readyz.json are uploaded as the `app-proof` artifact.
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'scripts/proof/**'
+      - '.github/workflows/proof.yml'
+
+concurrency:
+  group: proof-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # @keg/partiful-api lives on the private Verdaccio registry, reachable only over Tailscale.
+      - name: Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+          tags: tag:ci
+          args: --accept-routes
+
+      - name: Point @keg scope at Verdaccio
+        env:
+          TAILSCALE_IP: ${{ secrets.TAILSCALE_IP }}
+        run: |
+          echo "@keg:registry=http://${TAILSCALE_IP}:4873" > .npmrc
+          echo "//${TAILSCALE_IP}:4873/:_authToken=verdaccio-anonymous" >> .npmrc
+
+      - name: Install
+        run: npm ci --replace-registry-host=always
+
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Run proof
+        run: npm run proof
+
+      - name: Job summary
+        if: always()
+        run: test -f proof-output/summary.md && cat proof-output/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload screenshots + readyz
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-proof
+          path: proof-output/
+          if-no-files-found: warn
