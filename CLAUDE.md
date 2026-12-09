@@ -113,13 +113,15 @@ Read `~/code/jonas-config/docs/KEG-WORKBENCH-CONTRACT.md` first. Do not hand-rol
 ```bash
 npm run dev                                    # Start dev server (localhost:3000)
 npm run build                                  # Production build (TypeScript check)
+npm run lint                                   # ESLint (baseline in eslint-suppressions.json)
+npm test                                       # node:test suite in test/
 npx tsx src/lib/test-partiful.ts <eventId>    # Test Partiful API
 docker compose up --build                      # Build + run in Docker
 ```
 
 ## Testing
 
-There is no automated test suite yet; `npm run build` (type check + build) is the gate. `src/lib/test-partiful.ts` is a manual live-API probe, not a test: it never fails (exit 0) and is excluded from the Docker image. When adding tests:
+`npm test` runs `node --test test/*.test.mjs` (currently: lint-rule behaviour tests). `.github/workflows/ci.yml` runs lint, `tsc --noEmit`, tests and `next build` on every push/PR (joins Tailscale to reach Verdaccio). `npm run build` remains the deploy gate. `src/lib/test-partiful.ts` is a manual live-API probe, not a test: it never fails (exit 0) and is excluded from the Docker image. When adding tests:
 
 - Test behaviour through public interfaces (API routes, exported `db.ts` queries/functions), not internals or mocks of them.
 - One test per behaviour or branch; prefer table-driven cases over copy-pasted tests.
@@ -128,6 +130,12 @@ There is no automated test suite yet; `npm run build` (type check + build) is th
 - A new test must fail without the change it guards — check it before committing.
 - Highest-value targets: money math (balances, splits, `isHosting` exclusion), event filtering, Gmail receipt verification.
 - When adding more than a handful of tests, or the suite gets slower, review its size and cut duplicates in the same change.
+
+## Linting
+
+`npm run lint` (`eslint .`, flat config in `eslint.config.mjs`). House rules live in `eslint/guided-rules.mjs` as `guided/*` and every message ends with "Fix: ...": no `any`, no `!` non-null assertions, no `@ts-ignore`/`@ts-nocheck`, typed exports, no empty blocks, catch blocks must log/use/rethrow the error, no magic numbers (name a `const`), max nesting depth 2, and every `eslint-disable` needs `-- <reason> (<TICKET-ID>)`.
+
+Pre-existing violations are baselined in `eslint-suppressions.json` (ESLint bulk suppressions). Never re-run `--suppress-all` to hide new violations; after fixing baselined ones run `npx eslint . --prune-suppressions`. `next build` skips lint (`eslint.ignoreDuringBuilds`) because the baseline only applies via the CLI.
 
 ## Coding Conventions
 

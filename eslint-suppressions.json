@@ -1,0 +1,296 @@
+{
+  "src/app/api/gmail/callback/route.ts": {
+    "guided/catch-must-handle": {
+      "count": 1
+    },
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/gmail/connect/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 1
+    }
+  },
+  "src/app/api/gmail/mappings/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/gmail/receipts/[id]/apply/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/gmail/receipts/[id]/dismiss/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/gmail/receipts/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/gmail/status/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 2
+    }
+  },
+  "src/app/api/gmail/sync/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/players/[id]/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 2
+    },
+    "guided/no-explicit-any": {
+      "count": 2
+    },
+    "guided/no-non-null-assertion": {
+      "count": 1
+    }
+  },
+  "src/app/api/players/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/reconcile/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 2
+    },
+    "guided/no-non-null-assertion": {
+      "count": 1
+    }
+  },
+  "src/app/api/runs/[id]/audit-log/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/runs/[id]/guests/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/runs/[id]/payments/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/api/runs/[id]/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 2
+    },
+    "guided/max-depth": {
+      "count": 1
+    },
+    "guided/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/app/api/runs/[id]/sync/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/app/api/runs/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 3
+    }
+  },
+  "src/app/api/settings/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 2
+    },
+    "guided/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/app/audit-log/page.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/calendar/page.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-explicit-any": {
+      "count": 2
+    },
+    "guided/no-magic-numbers": {
+      "count": 14
+    }
+  },
+  "src/app/layout.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/app/page.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 2
+    }
+  },
+  "src/app/players/[id]/page.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 8
+    },
+    "guided/no-non-null-assertion": {
+      "count": 1
+    }
+  },
+  "src/app/players/page.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 3
+    }
+  },
+  "src/app/readyz/route.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/max-depth": {
+      "count": 4
+    },
+    "guided/no-explicit-any": {
+      "count": 2
+    },
+    "guided/no-magic-numbers": {
+      "count": 1
+    }
+  },
+  "src/app/reconcile/page.tsx": {
+    "guided/catch-must-handle": {
+      "count": 2
+    },
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/max-depth": {
+      "count": 10
+    },
+    "guided/no-empty": {
+      "count": 2
+    },
+    "guided/no-explicit-any": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 21
+    },
+    "guided/no-non-null-assertion": {
+      "count": 1
+    }
+  },
+  "src/app/runs/[id]/page.tsx": {
+    "guided/catch-must-handle": {
+      "count": 1
+    },
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/no-explicit-any": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 8
+    }
+  },
+  "src/components/gmail-receipts.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "guided/max-depth": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 9
+    }
+  },
+  "src/components/shared.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 5
+    },
+    "guided/no-magic-numbers": {
+      "count": 2
+    }
+  },
+  "src/components/ui/badge.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/components/ui/button.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/components/ui/card.tsx": {
+    "guided/explicit-module-boundary-types": {
+      "count": 3
+    }
+  },
+  "src/lib/db.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 3
+    },
+    "guided/max-depth": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 3
+    }
+  },
+  "src/lib/gmail.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 6
+    },
+    "guided/max-depth": {
+      "count": 1
+    },
+    "guided/no-explicit-any": {
+      "count": 2
+    },
+    "guided/no-magic-numbers": {
+      "count": 3
+    }
+  },
+  "src/lib/test-partiful.ts": {
+    "guided/no-explicit-any": {
+      "count": 1
+    },
+    "guided/no-magic-numbers": {
+      "count": 2
+    }
+  },
+  "src/lib/utils.ts": {
+    "guided/explicit-module-boundary-types": {
+      "count": 2
+    },
+    "guided/no-magic-numbers": {
+      "count": 1
+    }
+  }
+}
