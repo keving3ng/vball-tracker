@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { buildOwedReminder, fmtDate } from "@/lib/utils";
 import { useCopied } from "@/components/shared";
+import { filterOwing } from "@/lib/owing-filter";
 import { describeOwed, summarizeOwed } from "@/lib/owed-summary";
 
 interface PlayerStats {
@@ -54,6 +55,7 @@ export default function PlayersPage() {
 	const { copied: copiedId, copy } = useCopied();
 	const [sortKey, setSortKey] = useState<SortKey>("runs");
 	const [sortDir, setSortDir] = useState<SortDir>("desc");
+	const [owingOnly, setOwingOnly] = useState(false);
 
 	useEffect(() => {
 		fetch("/api/players")
@@ -79,7 +81,7 @@ export default function PlayersPage() {
 		}
 	}
 
-	const sorted = [...players].sort((a, b) => {
+	const sorted = [...filterOwing(players, owingOnly)].sort((a, b) => {
 		let cmp = 0;
 		if (sortKey === "name") {
 			const na = (a.displayName ?? a.name).toLowerCase();
@@ -130,6 +132,17 @@ export default function PlayersPage() {
 			<p className="text-sm text-muted-foreground" data-testid="owed-summary">
 				{describeOwed(summarizeOwed(players.map((p) => p.balance)))}
 			</p>
+			<label className="flex items-center gap-2 text-sm">
+				<input
+					type="checkbox"
+					checked={owingOnly}
+					onChange={(e) => setOwingOnly(e.target.checked)}
+				/>
+				Owing only
+			</label>
+			{owingOnly && sorted.length === 0 && (
+				<p className="text-sm text-muted-foreground">Nobody owes anything.</p>
+			)}
 
 			{/* Mobile: card stack */}
 			<div className="sm:hidden space-y-2">
