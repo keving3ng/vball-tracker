@@ -99,8 +99,9 @@ export default function RunPage({ params }: { params: { id: string } }) {
 				if (res.ok) {
 					setAuditLog(await res.json());
 				}
-			} catch {
-				// silently leave existing entries, log will refresh on next open
+			} catch (auditLogError) {
+				// leave existing entries; the log will refresh on next open
+				console.error("Run page: failed to load audit log", auditLogError);
 			} finally {
 				setAuditLogLoaded(true);
 			}

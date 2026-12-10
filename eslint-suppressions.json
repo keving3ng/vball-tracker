@@ -1,8 +1,5 @@
 {
   "src/app/api/gmail/callback/route.ts": {
-    "guided/catch-must-handle": {
-      "count": 1
-    },
     "guided/explicit-module-boundary-types": {
       "count": 1
     }
@@ -178,9 +175,6 @@
     }
   },
   "src/app/runs/[id]/page.tsx": {
-    "guided/catch-must-handle": {
-      "count": 1
-    },
     "guided/explicit-module-boundary-types": {
       "count": 1
     },
