@@ -5,6 +5,7 @@ import Link from "next/link";
 import { buildOwedReminder, fmtDate } from "@/lib/utils";
 import { useCopied } from "@/components/shared";
 import { filterOwing } from "@/lib/owing-filter";
+import { searchPlayers } from "@/lib/player-search";
 import { describeOwed, summarizeOwed } from "@/lib/owed-summary";
 
 interface PlayerStats {
@@ -56,6 +57,7 @@ export default function PlayersPage() {
 	const [sortKey, setSortKey] = useState<SortKey>("runs");
 	const [sortDir, setSortDir] = useState<SortDir>("desc");
 	const [owingOnly, setOwingOnly] = useState(false);
+	const [query, setQuery] = useState("");
 
 	useEffect(() => {
 		fetch("/api/players")
@@ -81,7 +83,7 @@ export default function PlayersPage() {
 		}
 	}
 
-	const sorted = [...filterOwing(players, owingOnly)].sort((a, b) => {
+	const sorted = [...searchPlayers(filterOwing(players, owingOnly), query)].sort((a, b) => {
 		let cmp = 0;
 		if (sortKey === "name") {
 			const na = (a.displayName ?? a.name).toLowerCase();
@@ -132,6 +134,14 @@ export default function PlayersPage() {
 			<p className="text-sm text-muted-foreground" data-testid="owed-summary">
 				{describeOwed(summarizeOwed(players.map((p) => p.balance)))}
 			</p>
+			<input
+				type="search"
+				value={query}
+				onChange={(e) => setQuery(e.target.value)}
+				placeholder="Search players"
+				aria-label="Search players"
+				className="w-full sm:w-64 rounded-md border px-3 py-1.5 text-sm bg-background"
+			/>
 			<label className="flex items-center gap-2 text-sm">
 				<input
 					type="checkbox"
@@ -140,8 +150,10 @@ export default function PlayersPage() {
 				/>
 				Owing only
 			</label>
-			{owingOnly && sorted.length === 0 && (
-				<p className="text-sm text-muted-foreground">Nobody owes anything.</p>
+			{sorted.length === 0 && (
+				<p className="text-sm text-muted-foreground">
+					{query.trim() === "" ? "Nobody owes anything." : "No players match your search."}
+				</p>
 			)}
 
 			{/* Mobile: card stack */}
