@@ -1,0 +1,56 @@
+name: CI
+
+# Runs lint, typecheck, tests and build on every PR and push to main.
+#
+# @keg/partiful-api is published to a Tailscale-only Verdaccio registry that GitHub-hosted
+# runners cannot reach (and we do not put Tailscale on CI). Instead the "Install" step
+# drops that one dependency from package.json and the lockfile in the runner's copy, runs a
+# normal `npm ci` for everything else, then installs ci/partiful-api-stub in its place.
+# The stub mirrors the package's public signatures, so:
+#   - lint and tests are exact;
+#   - typecheck and build are exact for this repo's code, but Partiful types are the
+#     stub's, not the real package's. Run `npm run typecheck` locally after bumping
+#     @keg/partiful-api to catch drift against the real types.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install (private @keg/partiful-api replaced by stub)
+        run: |
+          jq 'del(.dependencies["@keg/partiful-api"])' package.json > package.json.tmp && mv package.json.tmp package.json
+          jq 'del(.packages[""].dependencies["@keg/partiful-api"]) | del(.packages["node_modules/@keg/partiful-api"])' package-lock.json > lock.tmp && mv lock.tmp package-lock.json
+          npm ci
+          mkdir -p node_modules/@keg
+          cp -R ci/partiful-api-stub node_modules/@keg/partiful-api
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

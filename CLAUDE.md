@@ -71,7 +71,7 @@ The cron endpoint only imports receipts; it never marks payments paid. Every pay
 ## External Packages
 
 - **`@keg/partiful-api`** — Partiful REST + Firestore client, auth, types. Published to Verdaccio (private npm registry on Jonas at port 4873). Imported as `@keg/partiful-api` everywhere. `transpilePackages: ['@keg/partiful-api']` in next.config.js. Source at `keving3ng/partiful-api`. To request changes, create an issue tagged `@claude`.
-- **Local dev note**: `@keg/partiful-api` resolves from Verdaccio (requires Tailscale). `npx tsc --noEmit` will fail locally without VPN — this is expected. CI has Tailscale access and will succeed.
+- **Local dev note**: `@keg/partiful-api` resolves from Verdaccio (requires Tailscale). `npx tsc --noEmit` will fail locally without VPN — this is expected. GitHub CI cannot reach Verdaccio (no Tailscale), so it swaps in `ci/partiful-api-stub` (same public signatures): lint/tests are exact, typecheck/build use the stub's Partiful types. Typecheck locally with VPN after bumping the package.
 
 ## Gotchas
 
@@ -121,7 +121,7 @@ docker compose up --build                      # Build + run in Docker
 
 ## Testing
 
-`npm test` runs `node --test test/*.test.mjs` (currently: lint-rule behaviour tests). `.github/workflows/ci.yml` runs lint, `tsc --noEmit`, tests and `next build` on every push/PR (joins Tailscale to reach Verdaccio). `npm run build` remains the deploy gate. `src/lib/test-partiful.ts` is a manual live-API probe, not a test: it never fails (exit 0) and is excluded from the Docker image. When adding tests:
+`npm test` runs `node --test test/*.test.mjs` (currently: lint-rule behaviour tests). `.github/workflows/ci.yml` runs lint, `tsc --noEmit`, tests and `next build` on every push/PR (installs `ci/partiful-api-stub` instead of the private package; no Tailscale). `npm run build` remains the deploy gate. `src/lib/test-partiful.ts` is a manual live-API probe, not a test: it never fails (exit 0) and is excluded from the Docker image. When adding tests:
 
 - Test behaviour through public interfaces (API routes, exported `db.ts` queries/functions), not internals or mocks of them.
 - One test per behaviour or branch; prefer table-driven cases over copy-pasted tests.
