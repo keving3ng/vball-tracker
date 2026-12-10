@@ -17,9 +17,41 @@ function isVballEvent(event: { title?: string; ownerIds?: string[] }) {
 interface PartifulEventRaw {
 	id: string;
 	title: string;
-	startDate: string | null;
-	status: string;
+	startDate?: string | null;
+	status?: string;
 	ownerIds?: string[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null;
+}
+
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isPartifulEventRaw(value: unknown): value is PartifulEventRaw {
+	return (
+		isRecord(value) &&
+		typeof value.id === "string" &&
+		typeof value.title === "string" &&
+		(value.startDate === undefined ||
+			value.startDate === null ||
+			typeof value.startDate === "string") &&
+		(value.status === undefined || typeof value.status === "string") &&
+		(value.ownerIds === undefined || isStringArray(value.ownerIds))
+	);
+}
+
+// The Partiful client returns `unknown`; pull `result.data[listKey]` out of the
+// response and keep only entries that match the shape this route relies on.
+function extractEvents(response: unknown, listKey: string): PartifulEventRaw[] {
+	if (!isRecord(response) || !isRecord(response.result)) return [];
+	const data = response.result.data;
+	if (!isRecord(data)) return [];
+	const events = data[listKey];
+	if (!Array.isArray(events)) return [];
+	return events.filter(isPartifulEventRaw);
 }
 
 interface EnrichedEvent extends PartifulEventRaw {
@@ -110,12 +142,10 @@ export async function GET(request: Request) {
 	}[];
 	const paymentMap = new Map(paymentSummaryRows.map((s) => [s.eventId, s]));
 
-	const upcomingVball = (
-		(upcoming.result.data.upcomingEvents ?? []) as PartifulEventRaw[]
-	).filter(isVballEvent);
-	const pastVball = (
-		(past.result.data.pastEvents ?? []) as PartifulEventRaw[]
-	).filter(isVballEvent);
+	const upcomingVball = extractEvents(upcoming, "upcomingEvents").filter(
+		isVballEvent,
+	);
+	const pastVball = extractEvents(past, "pastEvents").filter(isVballEvent);
 
 	// Cancelled Partiful events (status CANCELED) are marked not-hosting so they stop
 	// generating charges. One-way only: never flips a run back to hosting, since a run
