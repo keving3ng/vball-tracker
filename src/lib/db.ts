@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import { migrate } from "./migrations";
 
 const DATA_DIR = process.env.DATA_DIR ?? ".";
 
@@ -16,125 +17,8 @@ const db = new Database(isNextBuild ? ":memory:" : path.join(DATA_DIR, "vball.db
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS players (
-    userId      TEXT PRIMARY KEY,
-    name        TEXT NOT NULL,
-    updatedAt   TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS runs (
-    eventId     TEXT PRIMARY KEY,
-    title       TEXT NOT NULL,
-    startDate   TEXT,
-    capacity    INTEGER,
-    costPerHead REAL,
-    syncedAt    TEXT
-  );
-
-  CREATE TABLE IF NOT EXISTS attendance (
-    eventId    TEXT NOT NULL REFERENCES runs(eventId),
-    userId     TEXT NOT NULL REFERENCES players(userId),
-    rsvpStatus TEXT NOT NULL DEFAULT 'GOING',
-    PRIMARY KEY (eventId, userId)
-  );
-
-  CREATE TABLE IF NOT EXISTS payments (
-    eventId  TEXT NOT NULL REFERENCES runs(eventId),
-    userId   TEXT NOT NULL REFERENCES players(userId),
-    amount   REAL NOT NULL DEFAULT 0,
-    paid     INTEGER NOT NULL DEFAULT 0,
-    method   TEXT,
-    note     TEXT,
-    PRIMARY KEY (eventId, userId)
-  );
-
-  CREATE TABLE IF NOT EXISTS settings (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS payment_audit_log (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    eventId   TEXT NOT NULL,
-    userId    TEXT NOT NULL,
-    action    TEXT NOT NULL,
-    amount    REAL,
-    amountPaid REAL,
-    changedAt TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS gmail_connection (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    email TEXT NOT NULL,
-    encryptedRefreshToken TEXT NOT NULL,
-    connectedAt TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS gmail_oauth_states (
-    state TEXT PRIMARY KEY,
-    createdAt TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS gmail_sender_mappings (
-    senderName TEXT PRIMARY KEY,
-    userId TEXT NOT NULL REFERENCES players(userId),
-    updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS gmail_receipts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    gmailMessageId TEXT NOT NULL UNIQUE,
-    senderName TEXT NOT NULL,
-    amount REAL NOT NULL,
-    transferDate TEXT NOT NULL,
-    receivedAt TEXT NOT NULL,
-    subject TEXT,
-    status TEXT NOT NULL DEFAULT 'pending',
-    unallocatedAmount REAL NOT NULL,
-    importedAt TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS gmail_receipt_allocations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    receiptId INTEGER NOT NULL REFERENCES gmail_receipts(id),
-    eventId TEXT NOT NULL,
-    userId TEXT NOT NULL,
-    amount REAL NOT NULL,
-    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
-    UNIQUE(receiptId, eventId, userId)
-  );
-`);
-
-// Additive schema migrations — safe to run on every startup
-for (const sql of [
-	`ALTER TABLE runs ADD COLUMN totalCost REAL`,
-	`ALTER TABLE runs ADD COLUMN splitCount INTEGER DEFAULT 12`,
-	`ALTER TABLE runs ADD COLUMN notes TEXT`,
-	`ALTER TABLE players ADD COLUMN displayName TEXT`,
-	`ALTER TABLE players ADD COLUMN notes TEXT`,
-	`ALTER TABLE payments ADD COLUMN amountPaid REAL`,
-	`ALTER TABLE runs ADD COLUMN hostUserId TEXT`,
-	`ALTER TABLE attendance ADD COLUMN plus_one_of TEXT`,
-	`ALTER TABLE players ADD COLUMN is_anon_plus_one INTEGER DEFAULT 0`,
-	`ALTER TABLE runs ADD COLUMN displayTitle TEXT`,
-	`ALTER TABLE runs ADD COLUMN isHosting INTEGER DEFAULT 1`,
-	`CREATE INDEX IF NOT EXISTS idx_attendance_userId ON attendance(userId)`,
-	`CREATE INDEX IF NOT EXISTS idx_payments_userId ON payments(userId)`,
-	`CREATE INDEX IF NOT EXISTS idx_payments_eventId ON payments(eventId)`,
-	`CREATE INDEX IF NOT EXISTS idx_runs_startDate ON runs(startDate)`,
-	`CREATE INDEX IF NOT EXISTS idx_audit_log_changedAt ON payment_audit_log(changedAt)`,
-	`CREATE INDEX IF NOT EXISTS idx_audit_log_eventId ON payment_audit_log(eventId)`,
-	`CREATE INDEX IF NOT EXISTS idx_gmail_receipts_status ON gmail_receipts(status)`,
-	`CREATE INDEX IF NOT EXISTS idx_gmail_allocations_receipt ON gmail_receipt_allocations(receiptId)`,
-]) {
-	try {
-		db.exec(sql);
-	} catch (e) {
-		if (!(e instanceof Error) || !e.message.includes("duplicate column name"))
-			throw e;
-	}
-}
+// Schema lives in versioned migrations; each runs once per database (tracked in schema_version).
+migrate(db);
 
 export const DEFAULT_SPLIT_COUNT = 12;
 

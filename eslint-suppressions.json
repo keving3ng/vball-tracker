@@ -226,9 +226,6 @@
     "guided/explicit-module-boundary-types": {
       "count": 3
     },
-    "guided/max-depth": {
-      "count": 1
-    },
     "guided/no-magic-numbers": {
       "count": 3
     }

@@ -23,7 +23,8 @@ src/
       runs/[id]/payments/       # POST upsert payment
       players/route.ts          # GET player stats
   lib/
-    db.ts         # SQLite schema init + prepared queries + money helpers
+    db.ts         # SQLite open + prepared queries + money helpers
+    migrations.ts # Numbered schema migrations tracked in schema_version
     utils.ts      # cn(), fmtDate, compareStartDate, sendJson, ETRANSFER_EMAIL
   components/
     shared.tsx    # useCopied, PrevNextNav, PaidButton, AuditEntryRow, InlineEdit
@@ -86,7 +87,8 @@ The cron endpoint only imports receipts; it never marks payments paid. Every pay
 
 ## Database Schema
 
-Tables: `players`, `runs`, `attendance`, `payments` — see `src/lib/db.ts`.
+Tables: `players`, `runs`, `attendance`, `payments` (plus settings, audit log, Gmail tables) — defined by numbered migrations in `src/lib/migrations.ts`, which `db.ts` applies at startup via `migrate(db)`. Applied versions are recorded in `schema_version`, so each migration runs once, in its own transaction.
+To change the schema, append a migration with the next version number; never edit or renumber a shipped one, and don't catch-and-ignore SQL errors. Migrations 1–3 reproduce the pre-versioning schema and tolerate DBs that already have parts of it. `src/lib/migrations.test.ts` migrates a pre-versioning snapshot (`test/fixtures/pre-migrations-snapshot.sql`) and checks it matches a fresh DB.
 All prepared queries are on `queries` export from `db.ts`.
 
 ## Deploy Pipeline
@@ -121,7 +123,7 @@ docker compose up --build                      # Build + run in Docker
 
 ## Testing
 
-`npm test` runs `node --test test/*.test.mjs` (currently: lint-rule behaviour tests). `.github/workflows/ci.yml` runs lint, `tsc --noEmit`, tests and `next build` on every push/PR (installs `ci/partiful-api-stub` instead of the private package; no Tailscale). `npm run build` remains the deploy gate. `src/lib/test-partiful.ts` is a manual live-API probe, not a test: it never fails (exit 0) and is excluded from the Docker image. When adding tests:
+`npm test` runs `node --test test/*.test.mjs` (lint-rule behaviour tests) then `vitest run` (`src/**/*.test.ts`: money math, receipt parsing, schema migrations). `.github/workflows/ci.yml` runs lint, `tsc --noEmit`, tests and `next build` on every push/PR (installs `ci/partiful-api-stub` instead of the private package; no Tailscale). `npm run build` remains the deploy gate. `src/lib/test-partiful.ts` is a manual live-API probe, not a test: it never fails (exit 0) and is excluded from the Docker image. When adding tests:
 
 - Test behaviour through public interfaces (API routes, exported `db.ts` queries/functions), not internals or mocks of them.
 - One test per behaviour or branch; prefer table-driven cases over copy-pasted tests.
