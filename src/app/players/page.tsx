@@ -8,6 +8,10 @@ import { describeOwingRuns } from "@/lib/owing-runs";
 import { filterOwing } from "@/lib/owing-filter";
 import { searchPlayers } from "@/lib/player-search";
 import { describeOwed, summarizeOwed } from "@/lib/owed-summary";
+import {
+	buildPlayerFiltersSearch,
+	parsePlayerFilters,
+} from "@/lib/player-filters-url";
 import { describeShowing } from "@/lib/showing-count";
 import { describeTimeAgo } from "@/lib/time-ago";
 
@@ -66,9 +70,23 @@ export default function PlayersPage() {
 	const { copied: copiedId, copy } = useCopied();
 	const [sortKey, setSortKey] = useState<SortKey>("runs");
 	const [sortDir, setSortDir] = useState<SortDir>("desc");
-	const [owingOnly, setOwingOnly] = useState(false);
+	const [initialFilters] = useState(() =>
+		parsePlayerFilters(
+			typeof window === "undefined" ? "" : window.location.search,
+		),
+	);
+	const [owingOnly, setOwingOnly] = useState(initialFilters.owingOnly);
 	const [now] = useState(() => new Date());
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useState(initialFilters.query);
+
+	useEffect(() => {
+		const search = buildPlayerFiltersSearch({ owingOnly, query });
+		window.history.replaceState(
+			null,
+			"",
+			`${window.location.pathname}${search}`,
+		);
+	}, [owingOnly, query]);
 
 	useEffect(() => {
 		fetch("/api/players")
