@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { buildOwedReminder, fmtDate } from "@/lib/utils";
 import { useCopied } from "@/components/shared";
+import { describeOwingRuns } from "@/lib/owing-runs";
 import { filterOwing } from "@/lib/owing-filter";
 import { searchPlayers } from "@/lib/player-search";
 import { describeOwed, summarizeOwed } from "@/lib/owed-summary";
@@ -30,15 +31,22 @@ function fmtDay(iso: string | null): string {
 // Owed amounts in red, credit in green, a dash when settled.
 function BalanceText({
 	balance,
+	owingRuns = 0,
 	className = "",
 }: {
 	balance: number;
+	owingRuns?: number;
 	className?: string;
 }) {
 	if (balance < 0)
 		return (
 			<span className={`text-destructive font-medium ${className}`}>
 				${Math.abs(balance).toFixed(2)} owed
+				{owingRuns > 0 && (
+					<span className="ml-1 font-normal text-muted-foreground">
+						· {describeOwingRuns(owingRuns)}
+					</span>
+				)}
 			</span>
 		);
 	if (balance > 0)
@@ -191,6 +199,7 @@ export default function PlayersPage() {
 							)}
 							<BalanceText
 								balance={p.balance}
+								owingRuns={p.owingRuns}
 								className={
 									p.balance === 0 ? "text-muted-foreground text-sm" : "text-sm"
 								}
@@ -244,7 +253,7 @@ export default function PlayersPage() {
 									{fmtDay(p.lastAttendedDate)}
 								</td>
 								<td className="px-4 py-2 text-center">
-									<BalanceText balance={p.balance} />
+									<BalanceText balance={p.balance} owingRuns={p.owingRuns} />
 								</td>
 								<td className="px-4 py-2 text-right">
 									{p.balance < 0 && (
