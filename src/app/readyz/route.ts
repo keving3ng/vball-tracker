@@ -16,8 +16,8 @@ export async function GET() {
         return NextResponse.json({ status: "error", reason: "integrity_check_failed" }, { status: 503 });
       }
 
-      const fk = db.pragma("foreign_key_check") as any[];
-      if (fk && fk.length > 0) {
+      const fk: unknown = db.pragma("foreign_key_check");
+      if (Array.isArray(fk) && fk.length > 0) {
         return NextResponse.json({ status: "error", reason: "foreign_key_check_failed" }, { status: 503 });
       }
 
@@ -38,7 +38,8 @@ export async function GET() {
     }
 
     return NextResponse.json({ status: "ok" }, { status: 200 });
-  } catch (err: any) {
-    return NextResponse.json({ status: "error", reason: err?.message || "readiness_failed" }, { status: 503 });
+  } catch (err: unknown) {
+    const reason = err instanceof Error && err.message ? err.message : "readiness_failed";
+    return NextResponse.json({ status: "error", reason }, { status: 503 });
   }
 }

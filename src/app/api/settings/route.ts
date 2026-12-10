@@ -6,7 +6,7 @@ import { queries } from '@/lib/db';
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const key = searchParams.get('key') ?? 'costPresets';
-  const row = queries.getSetting.get(key) as any;
+  const row = queries.getSetting.get(key);
   return NextResponse.json(row ? JSON.parse(row.value) : []);
 }
 
