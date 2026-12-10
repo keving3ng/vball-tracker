@@ -9,6 +9,7 @@ import { filterOwing } from "@/lib/owing-filter";
 import { searchPlayers } from "@/lib/player-search";
 import { describeOwed, summarizeOwed } from "@/lib/owed-summary";
 import { describeShowing } from "@/lib/showing-count";
+import { describeTimeAgo } from "@/lib/time-ago";
 
 interface PlayerStats {
 	userId: string;
@@ -66,6 +67,7 @@ export default function PlayersPage() {
 	const [sortKey, setSortKey] = useState<SortKey>("runs");
 	const [sortDir, setSortDir] = useState<SortDir>("desc");
 	const [owingOnly, setOwingOnly] = useState(false);
+	const [now] = useState(() => new Date());
 	const [query, setQuery] = useState("");
 
 	useEffect(() => {
@@ -197,7 +199,10 @@ export default function PlayersPage() {
 							<p className="text-xs text-muted-foreground">
 								{p.totalRuns} runs
 								{p.lastAttendedDate && (
-									<span className="ml-2">· {fmtDay(p.lastAttendedDate)}</span>
+									<span className="ml-2">
+										· {fmtDay(p.lastAttendedDate)} (
+										{describeTimeAgo(p.lastAttendedDate, now)})
+									</span>
 								)}
 							</p>
 						</Link>
@@ -264,6 +269,11 @@ export default function PlayersPage() {
 								<td className="px-4 py-2 text-center">{p.totalRuns}</td>
 								<td className="px-4 py-2 text-center text-muted-foreground">
 									{fmtDay(p.lastAttendedDate)}
+									{p.lastAttendedDate && (
+										<span className="block text-xs">
+											{describeTimeAgo(p.lastAttendedDate, now)}
+										</span>
+									)}
 								</td>
 								<td className="px-4 py-2 text-center">
 									<BalanceText balance={p.balance} owingRuns={p.owingRuns} />
