@@ -8,6 +8,7 @@ import { describeOwingRuns } from "@/lib/owing-runs";
 import { filterOwing } from "@/lib/owing-filter";
 import { searchPlayers } from "@/lib/player-search";
 import { describeOwed, summarizeOwed } from "@/lib/owed-summary";
+import { describeShowing } from "@/lib/showing-count";
 
 interface PlayerStats {
 	userId: string;
@@ -91,7 +92,9 @@ export default function PlayersPage() {
 		}
 	}
 
-	const sorted = [...searchPlayers(filterOwing(players, owingOnly), query)].sort((a, b) => {
+	const sorted = [
+		...searchPlayers(filterOwing(players, owingOnly), query),
+	].sort((a, b) => {
 		let cmp = 0;
 		if (sortKey === "name") {
 			const na = (a.displayName ?? a.name).toLowerCase();
@@ -158,9 +161,19 @@ export default function PlayersPage() {
 				/>
 				Owing only
 			</label>
+			{describeShowing(sorted.length, players.length) !== "" && (
+				<p
+					className="text-xs text-muted-foreground"
+					data-testid="showing-count"
+				>
+					{describeShowing(sorted.length, players.length)}
+				</p>
+			)}
 			{sorted.length === 0 && (
 				<p className="text-sm text-muted-foreground">
-					{query.trim() === "" ? "Nobody owes anything." : "No players match your search."}
+					{query.trim() === ""
+						? "Nobody owes anything."
+						: "No players match your search."}
 				</p>
 			)}
 
