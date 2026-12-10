@@ -218,12 +218,16 @@ export default function ReconcilePage() {
 	const [associations, setAssociations] = useState<Association[]>([]);
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [storageError, setStorageError] = useState<string | null>(null);
 
 	useEffect(() => {
 		try {
 			const saved = localStorage.getItem(LS_KEY);
 			if (saved) setNameMap(JSON.parse(saved));
-		} catch {}
+		} catch (e) {
+			console.error("Failed to load saved name mappings", e);
+			setStorageError("Could not load your saved name mappings; you may need to map names again.");
+		}
 	}, []);
 
 	const setAndSaveNameMap = (
@@ -233,7 +237,10 @@ export default function ReconcilePage() {
 			const next = updater(prev);
 			try {
 				localStorage.setItem(LS_KEY, JSON.stringify(next));
-			} catch {}
+			} catch (e) {
+				console.error("Failed to save name mappings", e);
+				setStorageError("Could not save your name mappings in this browser; they will be lost on reload.");
+			}
 			return next;
 		});
 	};
@@ -347,6 +354,7 @@ export default function ReconcilePage() {
 					placeholder="Paste bank log here…"
 					className="w-full border rounded px-3 py-2 text-sm font-mono min-h-[280px] resize-y"
 				/>
+				{storageError && <p className="text-destructive text-sm">{storageError}</p>}
 				{error && <p className="text-destructive text-sm">{error}</p>}
 				<Button onClick={parse} disabled={!rawText.trim()}>
 					Parse Transactions
@@ -372,6 +380,8 @@ export default function ReconcilePage() {
 					<span>{transactions.length} transactions parsed</span>
 				</div>
 
+				{storageError && <p className="text-destructive text-sm">{storageError}</p>}
+
 				{unmappedNames.length > 0 && (
 					<div className="space-y-2">
 						<h2 className="font-semibold text-sm">Map unrecognised names</h2>
@@ -386,12 +396,16 @@ export default function ReconcilePage() {
 									</span>
 									<select
 										value={nameMap[name] ?? ""}
-										onChange={(e) =>
-											setAndSaveNameMap((prev) => ({
-												...prev,
-												[name]: (e.target.value as string | "skip") || undefined as any,
-											}))
-										}
+										onChange={(e) => {
+											const chosen = e.target.value;
+											setAndSaveNameMap((prev) => {
+												if (chosen === "") {
+													const { [name]: _removed, ...rest } = prev;
+													return rest;
+												}
+												return { ...prev, [name]: chosen };
+											});
+										}}
 										className="border rounded px-2 py-1 text-sm"
 									>
 										<option value="">Select player…</option>

@@ -158,6 +158,66 @@ export interface GlobalPaymentAuditLogRow extends PaymentAuditLogRow {
 	eventTitle: string;
 }
 
+export interface RunRow {
+	eventId: string;
+	title: string;
+	startDate: string | null;
+	capacity: number | null;
+	costPerHead: number | null;
+	syncedAt: string | null;
+	totalCost: number | null;
+	splitCount: number | null;
+	notes: string | null;
+	hostUserId: string | null;
+	displayTitle: string | null;
+	isHosting: number | null;
+}
+
+export interface LastRunCostRow {
+	totalCost: number | null;
+	splitCount: number | null;
+}
+
+export interface LastRunHostRow {
+	hostUserId: string | null;
+}
+
+export interface SettingRow {
+	value: string;
+}
+
+/** One row per guest of a run; guest columns are null when the run has no attendance. */
+export interface RunGuestRow extends RunRow {
+	userId: string | null;
+	rsvpStatus: string | null;
+	plus_one_of: string | null;
+	name: string | null;
+	displayName: string | null;
+	is_anon_plus_one: number | null;
+	amount: number | null;
+	amountPaid: number | null;
+	method: string | null;
+	note: string | null;
+}
+
+/** One row per attended run of a player; run columns are null when the player has none. */
+export interface PlayerProfileRow {
+	userId: string;
+	name: string;
+	displayName: string | null;
+	notes: string | null;
+	eventId: string | null;
+	title: string | null;
+	displayTitle: string | null;
+	startDate: string | null;
+	totalCost: number | null;
+	splitCount: number | null;
+	amount: number | null;
+	amountPaid: number | null;
+	method: string | null;
+	note: string | null;
+}
+
 export const queries = {
 	upsertPlayer: db.prepare(`
     INSERT INTO players (userId, name, updatedAt)
@@ -180,7 +240,7 @@ export const queries = {
     SELECT eventId, title, startDate FROM runs WHERE eventId LIKE 'manual-%' ORDER BY startDate DESC
   `),
 
-	getRunBasic: db.prepare(`SELECT * FROM runs WHERE eventId = ?`),
+	getRunBasic: db.prepare<[string], RunRow>(`SELECT * FROM runs WHERE eventId = ?`),
 
 	updateRunCost: db.prepare(`
     UPDATE runs SET totalCost=@totalCost, splitCount=@splitCount WHERE eventId=@eventId
@@ -190,7 +250,7 @@ export const queries = {
     UPDATE runs SET notes=@notes WHERE eventId=@eventId
   `),
 
-	getLastRunCost: db.prepare(`
+	getLastRunCost: db.prepare<[], LastRunCostRow>(`
     SELECT totalCost, splitCount FROM runs
     WHERE totalCost IS NOT NULL ORDER BY startDate DESC LIMIT 1
   `),
@@ -248,7 +308,7 @@ export const queries = {
     GROUP BY eventId
   `),
 
-	getLastRunHost: db.prepare(`
+	getLastRunHost: db.prepare<[], LastRunHostRow>(`
     SELECT hostUserId FROM runs WHERE hostUserId IS NOT NULL ORDER BY startDate DESC LIMIT 1
   `),
 
@@ -266,7 +326,7 @@ export const queries = {
     SELECT userId FROM attendance WHERE eventId = ? AND rsvpStatus = 'GOING'
   `),
 
-	getSetting: db.prepare(`SELECT value FROM settings WHERE key = ?`),
+	getSetting: db.prepare<[string], SettingRow>(`SELECT value FROM settings WHERE key = ?`),
 	upsertSetting: db.prepare(`
     INSERT INTO settings (key, value) VALUES (@key, @value)
     ON CONFLICT(key) DO UPDATE SET value=excluded.value
@@ -324,7 +384,7 @@ export const queries = {
       AND (r.isHosting IS NULL OR r.isHosting = 1)
   `),
 
-	getRunWithGuests: db.prepare(`
+	getRunWithGuests: db.prepare<[string], RunGuestRow>(`
     SELECT
       r.*,
       a.userId, a.rsvpStatus, a.plus_one_of,
@@ -363,7 +423,7 @@ export const queries = {
     ORDER BY totalRuns DESC
   `),
 
-	getPlayerProfile: db.prepare(`
+	getPlayerProfile: db.prepare<[string], PlayerProfileRow>(`
     SELECT
       p.userId, p.name, p.displayName, p.notes,
       r.eventId, r.title, r.displayTitle, r.startDate, r.totalCost, r.splitCount,

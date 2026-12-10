@@ -10,9 +10,9 @@ async function test(label: string, fn: () => Promise<unknown>) {
     console.log('✓');
     console.log(JSON.stringify(result, null, 2).split('\n').slice(0, 15).join('\n'));
     console.log();
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.log('✗');
-    console.log(' ', err.message);
+    console.log(' ', err instanceof Error ? err.message : String(err));
     console.log();
   }
 }

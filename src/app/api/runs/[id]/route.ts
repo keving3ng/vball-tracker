@@ -7,11 +7,10 @@ export async function GET(
 	_req: Request,
 	{ params }: { params: { id: string } },
 ) {
-	const rows = queries.getRunWithGuests.all(params.id) as any[];
-	if (!rows.length)
-		return NextResponse.json({ error: "Run not found" }, { status: 404 });
-
+	const rows = queries.getRunWithGuests.all(params.id);
 	const r0 = rows[0];
+	if (!r0)
+		return NextResponse.json({ error: "Run not found" }, { status: 404 });
 	const splitCount = r0.splitCount ?? DEFAULT_SPLIT_COUNT;
 	const costPerHead =
 		r0.totalCost != null ? r0.totalCost / splitCount : (r0.costPerHead ?? null);
@@ -32,23 +31,26 @@ export async function GET(
 		hostUserId: r0.hostUserId ?? null,
 		isHosting: r0.isHosting !== 0,
 		guests: rows
-			.filter((r) => r.userId)
-			.map((r) => ({
-				userId: r.userId,
+			.flatMap((r) => {
+				const guestId = r.userId;
+				if (!guestId) return [];
+				return [{
+				userId: guestId,
 				name: r.displayName ?? r.name,
 				partifulName: r.name,
 				rsvpStatus: r.rsvpStatus,
-				priorBalance: balances.get(r.userId) ?? 0,
+				priorBalance: balances.get(guestId) ?? 0,
 				payment: {
 					amount: r.amount,
 					amountPaid: r.amountPaid,
-					paid: r.amountPaid != null || Boolean(r.paid),
+					paid: r.amountPaid != null,
 					method: r.method,
 					note: r.note,
 				},
 				plusOneOf: typeof r.plus_one_of === "string" ? r.plus_one_of : null,
 				isAnonPlusOne: Boolean(r.is_anon_plus_one),
-			})),
+				}];
+			}),
 	};
 
 	return NextResponse.json(run);
@@ -75,7 +77,7 @@ export async function PATCH(
 			totalCost: newTotalCost,
 			splitCount: newSplitCount,
 		});
-		const run = queries.getRunBasic.get(params.id) as any;
+		const run = queries.getRunBasic.get(params.id);
 		if (hasHappened(run?.startDate) && newTotalCost != null && newTotalCost > 0) {
 			if (body.resetPayments) {
 				queries.clearAllPaymentsForRun.run(params.id);
@@ -102,7 +104,7 @@ export async function PATCH(
 		});
 	}
 	if ("hostUserId" in body) {
-		const current = queries.getRunBasic.get(params.id) as any;
+		const current = queries.getRunBasic.get(params.id);
 		const oldHostId: string | null = current?.hostUserId ?? null;
 		const newHostId: string | null = body.hostUserId ?? null;
 

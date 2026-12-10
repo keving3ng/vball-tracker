@@ -95,7 +95,20 @@ function decode(data: string) {
 	return Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
 }
 
-function bodyText(part: any): string {
+interface GmailMessagePart {
+	body?: { data?: string };
+	parts?: GmailMessagePart[];
+	headers?: { name: string; value: string }[];
+}
+
+export interface GmailMessage {
+	id: string;
+	internalDate: string;
+	payload?: GmailMessagePart;
+}
+
+function bodyText(part: GmailMessagePart | undefined): string {
+	if (!part) return "";
 	if (part.body?.data) return decode(part.body.data);
 	return (part.parts ?? []).map(bodyText).join("\n");
 }
@@ -109,7 +122,7 @@ export interface ParsedReceipt {
 	subject: string;
 }
 
-export function parseInteracReceipt(message: any): ParsedReceipt | null {
+export function parseInteracReceipt(message: GmailMessage): ParsedReceipt | null {
 	const from = header(message.payload?.headers, "From");
 	const subject = header(message.payload?.headers, "Subject");
 	// Gmail filters provide the first gate; this second gate keeps spoofed or unrelated

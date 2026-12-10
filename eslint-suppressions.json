@@ -49,9 +49,6 @@
     "guided/explicit-module-boundary-types": {
       "count": 2
     },
-    "guided/no-explicit-any": {
-      "count": 2
-    },
     "guided/no-non-null-assertion": {
       "count": 1
     }
@@ -90,17 +87,11 @@
     },
     "guided/max-depth": {
       "count": 1
-    },
-    "guided/no-explicit-any": {
-      "count": 3
     }
   },
   "src/app/api/runs/[id]/sync/route.ts": {
     "guided/explicit-module-boundary-types": {
       "count": 1
-    },
-    "guided/no-explicit-any": {
-      "count": 3
     }
   },
   "src/app/api/runs/route.ts": {
@@ -114,9 +105,6 @@
   "src/app/api/settings/route.ts": {
     "guided/explicit-module-boundary-types": {
       "count": 2
-    },
-    "guided/no-explicit-any": {
-      "count": 1
     }
   },
   "src/app/audit-log/page.tsx": {
@@ -127,9 +115,6 @@
   "src/app/calendar/page.tsx": {
     "guided/explicit-module-boundary-types": {
       "count": 1
-    },
-    "guided/no-explicit-any": {
-      "count": 2
     },
     "guided/no-magic-numbers": {
       "count": 14
@@ -174,28 +159,16 @@
     "guided/max-depth": {
       "count": 4
     },
-    "guided/no-explicit-any": {
-      "count": 2
-    },
     "guided/no-magic-numbers": {
       "count": 1
     }
   },
   "src/app/reconcile/page.tsx": {
-    "guided/catch-must-handle": {
-      "count": 2
-    },
     "guided/explicit-module-boundary-types": {
       "count": 1
     },
     "guided/max-depth": {
       "count": 10
-    },
-    "guided/no-empty": {
-      "count": 2
-    },
-    "guided/no-explicit-any": {
-      "count": 1
     },
     "guided/no-magic-numbers": {
       "count": 21
@@ -209,9 +182,6 @@
       "count": 1
     },
     "guided/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "guided/no-explicit-any": {
       "count": 1
     },
     "guided/no-magic-numbers": {
@@ -265,22 +235,16 @@
   },
   "src/lib/gmail.ts": {
     "guided/explicit-module-boundary-types": {
-      "count": 6
+      "count": 5
     },
     "guided/max-depth": {
       "count": 1
-    },
-    "guided/no-explicit-any": {
-      "count": 2
     },
     "guided/no-magic-numbers": {
       "count": 3
     }
   },
   "src/lib/test-partiful.ts": {
-    "guided/no-explicit-any": {
-      "count": 1
-    },
     "guided/no-magic-numbers": {
       "count": 2
     }

@@ -10,7 +10,7 @@ export async function POST(
 ) {
 	const guests = await getEventGuests(params.id);
 
-	const run = queries.getRunBasic.get(params.id) as any;
+	const run = queries.getRunBasic.get(params.id);
 	const runHasHappened = hasHappened(run?.startDate);
 
 	// A cancelled run (isHosting = 0) keeps its guest list and past payments,
@@ -21,7 +21,7 @@ export async function POST(
 	let splitCount: number = run?.splitCount ?? DEFAULT_SPLIT_COUNT;
 
 	if (runHasHappened && totalCost == null) {
-		const last = queries.getLastRunCost.get() as any;
+		const last = queries.getLastRunCost.get();
 		if (last?.totalCost != null) {
 			totalCost = last.totalCost;
 			splitCount = last.splitCount ?? DEFAULT_SPLIT_COUNT;
@@ -85,7 +85,7 @@ export async function POST(
 	// Auto-set host from last run if not already set
 	let hostUserId: string | null = run?.hostUserId ?? null;
 	if (!hostUserId) {
-		const lastHost = queries.getLastRunHost.get() as any;
+		const lastHost = queries.getLastRunHost.get();
 		if (lastHost?.hostUserId) {
 			hostUserId = lastHost.hostUserId;
 			queries.updateRunHost.run({ hostUserId, eventId: params.id });

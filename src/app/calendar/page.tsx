@@ -5,6 +5,17 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { fmtDate } from "@/lib/utils";
 
+interface RunListItem {
+	id: string;
+	title: string;
+	startDate: string | null;
+}
+
+interface RunsResponse {
+	upcoming: RunListItem[];
+	past: RunListItem[];
+}
+
 interface CalRun {
 	id: string;
 	title: string;
@@ -45,16 +56,15 @@ export default function CalendarPage() {
 				if (!r.ok) throw new Error(`Failed to load runs: ${r.status}`);
 				return r.json();
 			})
-			.then((data) => {
+			.then((data: RunsResponse) => {
 				const all = [...data.upcoming, ...data.past];
 				setRuns(
 					all
-						.filter((e: any) => e.startDate)
-						.map((e: any) => ({
-							id: e.id,
-							title: e.title,
-							startDate: e.startDate,
-						})),
+						.flatMap((e) =>
+							e.startDate
+								? [{ id: e.id, title: e.title, startDate: e.startDate }]
+								: [],
+						),
 				);
 			})
 			.catch((e) => setError(e.message))

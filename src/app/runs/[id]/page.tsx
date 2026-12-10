@@ -8,6 +8,17 @@ import type { PaymentAuditAction } from "@/lib/db";
 import Link from "next/link";
 import { AuditEntryRow, InlineEdit, PaidButton, PrevNextNav, useCopied } from "@/components/shared";
 
+interface RunListItem {
+	id: string;
+	title: string;
+	startDate: string | null;
+}
+
+interface RunsResponse {
+	upcoming: RunListItem[];
+	past: RunListItem[];
+}
+
 interface Payment {
 	amount: number;
 	amountPaid: number | null;
@@ -110,11 +121,11 @@ export default function RunPage({ params }: { params: { id: string } }) {
 	const sync = useCallback(async () => {
 		setSyncing(true);
 		try {
-			const runsData = await fetch("/api/runs?refresh=1").then((r) =>
-				r.json(),
+			const runsData: RunsResponse = await fetch("/api/runs?refresh=1").then(
+				(r) => r.json(),
 			);
 			const all = [...runsData.upcoming, ...runsData.past];
-			const event = all.find((e: any) => e.id === params.id);
+			const event = all.find((e) => e.id === params.id);
 			if (event) {
 				await patchRun({ title: event.title, startDate: event.startDate });
 			}
