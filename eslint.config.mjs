@@ -8,7 +8,7 @@ import guided from './eslint/guided-rules.mjs'
 const MAX_DEPTH = 2
 
 export default tseslint.config(
-	{ ignores: ['.next/**', 'node_modules/**', 'data/**', 'next-env.d.ts'] },
+	{ ignores: ['ci/**', '.next/**', 'node_modules/**', 'data/**', 'next-env.d.ts'] },
 	{ linterOptions: { reportUnusedDisableDirectives: 'error' } },
 	{
 		files: ['**/*.{ts,tsx,js,mjs,cjs}'],
