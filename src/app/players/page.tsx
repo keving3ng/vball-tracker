@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { buildOwedReminder, fmtDate } from "@/lib/utils";
 import { useCopied } from "@/components/shared";
+import { describeOwed, summarizeOwed } from "@/lib/owed-summary";
 
 interface PlayerStats {
 	userId: string;
@@ -19,15 +20,31 @@ type SortKey = "name" | "runs" | "balance" | "lastAttended";
 type SortDir = "asc" | "desc";
 
 function fmtDay(iso: string | null): string {
-	return iso ? fmtDate(iso, { month: "short", day: "numeric", year: "numeric" }) : "—";
+	return iso
+		? fmtDate(iso, { month: "short", day: "numeric", year: "numeric" })
+		: "—";
 }
 
 // Owed amounts in red, credit in green, a dash when settled.
-function BalanceText({ balance, className = "" }: { balance: number; className?: string }) {
+function BalanceText({
+	balance,
+	className = "",
+}: {
+	balance: number;
+	className?: string;
+}) {
 	if (balance < 0)
-		return <span className={`text-destructive font-medium ${className}`}>${Math.abs(balance).toFixed(2)} owed</span>;
+		return (
+			<span className={`text-destructive font-medium ${className}`}>
+				${Math.abs(balance).toFixed(2)} owed
+			</span>
+		);
 	if (balance > 0)
-		return <span className={`text-green-600 font-medium ${className}`}>${balance.toFixed(2)} credit</span>;
+		return (
+			<span className={`text-green-600 font-medium ${className}`}>
+				${balance.toFixed(2)} credit
+			</span>
+		);
 	return <span className={className}>—</span>;
 }
 
@@ -110,6 +127,9 @@ export default function PlayersPage() {
 	return (
 		<div className="space-y-6">
 			<h1 className="text-2xl font-bold">Players</h1>
+			<p className="text-sm text-muted-foreground" data-testid="owed-summary">
+				{describeOwed(summarizeOwed(players.map((p) => p.balance)))}
+			</p>
 
 			{/* Mobile: card stack */}
 			<div className="sm:hidden space-y-2">
@@ -146,7 +166,9 @@ export default function PlayersPage() {
 							)}
 							<BalanceText
 								balance={p.balance}
-								className={p.balance === 0 ? "text-muted-foreground text-sm" : "text-sm"}
+								className={
+									p.balance === 0 ? "text-muted-foreground text-sm" : "text-sm"
+								}
 							/>
 						</div>
 					</div>
