@@ -7,7 +7,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/*.test.mjs\"",
+    "test": "node --test \"test/*.test.mjs\" && vitest run",
     "test:partiful": "npx tsx src/lib/test-partiful.ts",
     "proof": "node scripts/proof/run-proof.mjs"
   },
@@ -30,12 +30,14 @@
     "@types/react-dom": "^18.3.7",
     "autoprefixer": "^10.4.27",
     "eslint": "^9.39.5",
+    "fast-check": "^4.11.0",
     "globals": "^17.15.0",
     "playwright-core": "^1.65.2",
     "postcss": "^8.5.8",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.21.0",
     "typescript": "^6.0.2",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   }
 }
