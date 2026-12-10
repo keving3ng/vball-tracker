@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 		const info = await infoResponse.json();
 		if (!infoResponse.ok || !info.email) throw new Error("Unable to identify the connected Gmail account");
 		queries.upsertGmailConnection.run({ email: info.email, encryptedRefreshToken: encryptToken(token.refresh_token) });
-		try { await importGmailReceipts(); } catch { /* scheduled sync will retry */ }
+		try { await importGmailReceipts(); } catch (importError) { console.error("Gmail callback: initial receipt import failed; the scheduled sync will retry", importError); }
 		return NextResponse.redirect(new URL("/reconcile?gmail=connected", request.url));
 	} catch (error) {
 		return fail(error instanceof Error ? error.message : "Unable to connect Gmail");
