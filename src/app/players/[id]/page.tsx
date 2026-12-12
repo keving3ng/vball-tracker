@@ -164,8 +164,10 @@ export default function PlayerProfilePage({
 				r.startDate <= new Date().toISOString(),
 		);
 		// unpaidRuns all have a startDate (filtered above)
-		const lines = unpaidRuns.map(
-			(r) => `• ${fmtDate(r.startDate!, { month: "short", day: "numeric" })} ($${r.amountOwed.toFixed(2)})`,
+		const lines = unpaidRuns.flatMap((r) =>
+			r.startDate == null
+				? []
+				: [`• ${fmtDate(r.startDate, { month: "short", day: "numeric" })} ($${r.amountOwed.toFixed(2)})`],
 		);
 		await copy(buildOwedReminder(player.balance, lines));
 	};

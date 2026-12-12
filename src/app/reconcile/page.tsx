@@ -500,7 +500,8 @@ export default function ReconcilePage() {
 
 				<div className="space-y-3">
 					{associations.map((assoc) => {
-						const player = players.find((p) => p.userId === assoc.userId)!;
+						const player = players.find((p) => p.userId === assoc.userId);
+						if (!player) return null;
 						const sum = assoc.runs.reduce((s, r) => s + r.amountOwed, 0);
 						return (
 							<div key={assoc.txIdx} className="rounded-lg border overflow-hidden">

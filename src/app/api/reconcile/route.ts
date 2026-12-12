@@ -26,9 +26,12 @@ export async function GET() {
 		{ userId: string; name: string; displayName: string | null; unpaidRuns: (UnpaidFee & { plusOneUserId: string | null })[] }
 	>();
 	for (const { userId, name, displayName, eventId, title, startDate, amountOwed } of rows) {
-		if (!playerMap.has(userId))
-			playerMap.set(userId, { userId, name, displayName, unpaidRuns: [] });
-		playerMap.get(userId)!.unpaidRuns.push({ eventId, title, startDate, amountOwed, plusOneUserId: null });
+		let entry = playerMap.get(userId);
+		if (!entry) {
+			entry = { userId, name, displayName, unpaidRuns: [] };
+			playerMap.set(userId, entry);
+		}
+		entry.unpaidRuns.push({ eventId, title, startDate, amountOwed, plusOneUserId: null });
 	}
 	// +1 fees are listed under their host
 	for (const { hostUserId, plusOneUserId, eventId, title, startDate, amountOwed } of p1Rows) {

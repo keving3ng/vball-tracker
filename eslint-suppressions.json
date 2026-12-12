@@ -45,9 +45,6 @@
   "src/app/api/players/[id]/route.ts": {
     "guided/explicit-module-boundary-types": {
       "count": 2
-    },
-    "guided/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/app/api/players/route.ts": {
@@ -58,9 +55,6 @@
   "src/app/api/reconcile/route.ts": {
     "guided/explicit-module-boundary-types": {
       "count": 2
-    },
-    "guided/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/app/api/runs/[id]/audit-log/route.ts": {
@@ -136,9 +130,6 @@
     },
     "guided/no-magic-numbers": {
       "count": 8
-    },
-    "guided/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/app/players/page.tsx": {
@@ -169,9 +160,6 @@
     },
     "guided/no-magic-numbers": {
       "count": 21
-    },
-    "guided/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/app/runs/[id]/page.tsx": {

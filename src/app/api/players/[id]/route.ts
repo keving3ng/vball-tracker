@@ -24,8 +24,12 @@ export async function GET(
 	}[];
 	const plusOnesByRun = new Map<string, { userId: string; amountOwed: number; amountPaid: number | null; paid: boolean }[]>();
 	for (const { eventId, plusOneUserId, amountOwed, amountPaid } of p1Rows) {
-		if (!plusOnesByRun.has(eventId)) plusOnesByRun.set(eventId, []);
-		plusOnesByRun.get(eventId)!.push({ userId: plusOneUserId, amountOwed, amountPaid, paid: amountPaid != null });
+		let list = plusOnesByRun.get(eventId);
+		if (!list) {
+			list = [];
+			plusOnesByRun.set(eventId, list);
+		}
+		list.push({ userId: plusOneUserId, amountOwed, amountPaid, paid: amountPaid != null });
 	}
 
 	const runs = rows
