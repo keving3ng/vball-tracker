@@ -13,6 +13,7 @@ import {
 	parsePlayerFilters,
 } from "@/lib/player-filters-url";
 import { describeShowing } from "@/lib/showing-count";
+import { buildWhoOwes } from "@/lib/who-owes";
 import { describeTimeAgo } from "@/lib/time-ago";
 
 interface PlayerStats {
@@ -103,6 +104,8 @@ export default function PlayersPage() {
 		await copy(buildOwedReminder(p.balance, []), p.userId);
 	}
 
+	const whoOwesText = buildWhoOwes(players);
+
 	function toggleSort(key: SortKey) {
 		if (sortKey === key) {
 			setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -165,6 +168,14 @@ export default function PlayersPage() {
 			<p className="text-sm text-muted-foreground" data-testid="owed-summary">
 				{describeOwed(summarizeOwed(players.map((p) => p.balance)))}
 			</p>
+			{whoOwesText !== "" && (
+				<button
+					onClick={() => copy(whoOwesText, "who-owes")}
+					className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted transition-colors"
+				>
+					{copiedId === "who-owes" ? "Copied!" : "Copy who owes"}
+				</button>
+			)}
 			<input
 				type="search"
 				value={query}
